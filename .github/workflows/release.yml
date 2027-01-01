@@ -34,7 +34,9 @@ jobs:
       - name: Build installer and loader package
         run: |
           npm run package:release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm run package:mod
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload workflow artifacts
         uses: actions/upload-artifact@v4

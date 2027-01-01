@@ -43,7 +43,11 @@ if ($actualHash -ne $LoaderSha256) {
 if (Test-Path -LiteralPath $loaderExtract) {
     Remove-Item -LiteralPath $loaderExtract -Recurse -Force
 }
-Expand-Archive -LiteralPath $loaderZip -DestinationPath $loaderExtract
+New-Item -ItemType Directory -Force -Path $loaderExtract | Out-Null
+& tar.exe -xf $loaderZip -C $loaderExtract
+if ($LASTEXITCODE -ne 0) {
+    throw "Could not extract the Mod Loader archive."
+}
 if (-not (Test-Path -LiteralPath (Join-Path $loaderExtract "version.dll") -PathType Leaf)) {
     throw "The downloaded Mod Loader archive does not contain version.dll."
 }
