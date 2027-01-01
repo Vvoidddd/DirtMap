@@ -51,6 +51,7 @@ static CODE_RANGES: OnceLock<Vec<(usize, usize)>> = OnceLock::new();
 static TERRAIN_SUCCESS_LOGGED: AtomicBool = AtomicBool::new(false);
 static TERRAIN_FAILURE_LOGGED: AtomicBool = AtomicBool::new(false);
 static JOBS_SUCCESS_LOGGED: AtomicBool = AtomicBool::new(false);
+static CARRIER_SCAN_LOGGED: AtomicBool = AtomicBool::new(false);
 
 unsafe extern "C" {
     fn dm_read_memory(address: *const c_void, output: *mut c_void, size: usize) -> c_int;
@@ -580,7 +581,19 @@ fn scan_terrain_functions(game_base: usize) -> Option<TerrainFns> {
 fn find_site_terrain_carrier(site: usize) -> Option<usize> {
     // Dirt Town 0.2.0 staging5: the documented Loader machine-list offset.
     const MACHINES_OFFSET: usize = 0x11820;
-    let (pointer, count) = unsafe { counted_list(site, MACHINES_OFFSET) };
+    let pointer = guarded_read::<usize>(site + MACHINES_OFFSET).unwrap_or(0);
+    let second = guarded_read::<u64>(site + MACHINES_OFFSET + 8).unwrap_or(0);
+    let count = if second > 4096 && second as usize >= pointer && pointer != 0 {
+        (second as usize - pointer) / 8
+    } else {
+        second as usize
+    };
+    let first_scan = !CARRIER_SCAN_LOGGED.swap(true, Ordering::Relaxed);
+    if first_scan {
+        runtime_log(&format!(
+            "terrain carrier scan: list={pointer:#x}, second={second:#x}, count={count}"
+        ));
+    }
     if pointer == 0 || count == 0 {
         return None;
     }
@@ -594,17 +607,35 @@ fn find_site_terrain_carrier(site: usize) -> Option<usize> {
         if machine < 0x10000 {
             continue;
         }
-        let valid = guarded_read::<usize>(machine + functions.height_check)
-            .unwrap_or(0)
-            != 0
-            && guarded_read::<usize>(machine + functions.height_store).unwrap_or(0) != 0
-            && guarded_read::<usize>(machine + functions.height_call).is_some_and(
-                |address| {
-                    ranges
-                        .iter()
-                        .any(|(base, size)| address >= *base && address < base + size)
-                },
-            );
+        let check = guarded_read::<usize>(machine + functions.height_check).unwrap_or(0);
+        let storage = guarded_read::<usize>(machine + functions.height_store).unwrap_or(0);
+        let call = guarded_read::<usize>(machine + functions.height_call).unwrap_or(0);
+        let valid = check != 0
+            && storage != 0
+            && ranges
+                .iter()
+                .any(|(base, size)| call >= *base && call < base + size);
+        if first_scan {
+            let name = API
+                .get()
+                .copied()
+                .map(|api| unsafe { &*(api as *const MlApi) })
+                .and_then(|api| api.machine_name)
+                .map(|machine_name| unsafe {
+                    let mut buffer = [0 as c_char; 96];
+                    if machine_name(machine, buffer.as_mut_ptr(), buffer.len() as c_int) > 0 {
+                        CStr::from_ptr(buffer.as_ptr())
+                            .to_string_lossy()
+                            .to_string()
+                    } else {
+                        "<unnamed>".to_string()
+                    }
+                })
+                .unwrap_or_else(|| "<no-name-api>".to_string());
+            runtime_log(&format!(
+                "terrain carrier candidate {index}: name={name:?}, machine={machine:#x}, check={check:#x}, storage={storage:#x}, call={call:#x}, valid={valid}"
+            ));
+        }
         if valid {
             return Some(machine);
         }
@@ -974,14 +1005,19 @@ unsafe extern "system" fn on_tick(site: usize) {
             sample_jobs(site);
         }
     }
-    let terrain_machine = if controlled_object != 0
+    let site_carrier = if JOBS_SUPPORTED.load(Ordering::Relaxed) {
+        find_site_terrain_carrier(site)
+    } else {
+        None
+    };
+    let terrain_machine = if site_carrier.is_some() {
+        site_carrier
+    } else if controlled_object != 0
         && machine
             .as_deref()
             .is_some_and(|name| !name.eq_ignore_ascii_case("walker"))
     {
         Some(controlled_object)
-    } else if JOBS_SUPPORTED.load(Ordering::Relaxed) {
-        find_site_terrain_carrier(site)
     } else {
         None
     };
