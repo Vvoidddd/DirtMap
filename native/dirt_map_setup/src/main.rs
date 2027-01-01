@@ -62,6 +62,7 @@ enum WorkerMessage {
 
 enum Screen {
     Ready,
+    About,
     Working { progress: f32, message: String },
     Complete,
     Removing,
@@ -90,7 +91,11 @@ impl SetupApp {
             game_dir,
             running: dirt_town_running(),
             installed,
-            screen: Screen::Ready,
+            screen: if std::env::args().any(|argument| argument == "--about") {
+                Screen::About
+            } else {
+                Screen::Ready
+            },
             confirm_remove: false,
             sender,
             receiver,
@@ -203,7 +208,7 @@ impl SetupApp {
                     ui.vertical(|ui| {
                         ui.add_space(1.0);
                         ui.label(display("DIRT MAP", 23.0, TEXT));
-                        ui.label(body("SETUP  /  LIVE SITE TOOLS", 10.0, FAINT));
+                        ui.label(body("LAUNCHER  /  INSTALLER  /  UPDATER", 10.0, FAINT));
                     });
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         ui.label(body(format!("Windows  ·  v{APP_VERSION}"), 11.0, MUTED));
@@ -277,6 +282,11 @@ impl SetupApp {
             .show(context, |ui| {
                 match &self.screen {
                     Screen::Ready => self.draw_ready(ui, context),
+                    Screen::About => {
+                        egui::ScrollArea::vertical()
+                            .auto_shrink([false, false])
+                            .show(ui, |ui| self.draw_about(ui));
+                    }
                     Screen::Working { progress, message } => {
                         self.draw_working(ui, *progress, message)
                     }
@@ -432,6 +442,90 @@ impl SetupApp {
                 self.confirm_remove = true;
             }
         }
+
+        ui.add_space(18.0);
+        if ui
+            .add(secondary_button("About Dirt Map", [148.0, 36.0]))
+            .clicked()
+        {
+            self.screen = Screen::About;
+        }
+    }
+
+    fn draw_about(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.vertical(|ui| {
+                ui.label(display("Built to make site planning less blind.", 35.0, TEXT));
+                ui.add_space(4.0);
+                ui.label(body(
+                    "The map, installer, updater, and release pipeline are maintained as one project.",
+                    12.0,
+                    MUTED,
+                ));
+            });
+            ui.with_layout(Layout::right_to_left(Align::TOP), |ui| {
+                if ui
+                    .add(secondary_button("Back to launcher", [142.0, 34.0]))
+                    .clicked()
+                {
+                    self.screen = Screen::Ready;
+                }
+            });
+        });
+        ui.add_space(18.0);
+
+        Frame::NONE
+            .fill(Color32::from_rgb(57, 45, 24))
+            .corner_radius(CornerRadius::same(4))
+            .stroke(Stroke::new(1.0, Color32::from_rgb(119, 88, 36)))
+            .inner_margin(Margin::same(16))
+            .show(ui, |ui| {
+                ui.label(display("WHY I MADE DIRT MAP", 11.0, AMBER_HOT));
+                ui.add_space(5.0);
+                ui.label(body(
+                    "I wanted a better map for Dirt Town: something I could zoom, pan, and actually read while planning a site. The in-game map is useful, but placing grading sticks, finding mission corners, and keeping track of crew and moving ground is easier when the site has room to breathe. Dirt Map turns that idea into a launcher that stays out of the way: install once, start Dirt Town, and get a clearer live map.",
+                    12.0,
+                    Color32::from_rgb(232, 218, 190),
+                ));
+            });
+        ui.add_space(18.0);
+
+        ui.columns(2, |columns| {
+            columns[0].label(display("BEHIND THE MOD", 12.0, AMBER));
+            columns[0].add_space(7.0);
+            Frame::NONE
+                .fill(PANEL)
+                .corner_radius(CornerRadius::same(4))
+                .stroke(Stroke::new(1.0, LINE))
+                .inner_margin(Margin::same(15))
+                .show(&mut columns[0], |ui| {
+                    ui.label(display("Vvoidddd", 27.0, TEXT));
+                    ui.label(body("Creator, developer, interface designer, and release maintainer.", 11.5, MUTED));
+                    ui.add_space(12.0);
+                    ui.label(body(
+                        "Built the native bridge, live layout views, mission controls, automatic updater, installer, release workflow, and documentation. Dirt Map is an independent community project and is not affiliated with Skyturns.",
+                        11.0,
+                        Color32::from_rgb(190, 196, 184),
+                    ));
+                    ui.add_space(12.0);
+                    ui.label(body("github.com/Vvoidddd/DirtTownMod", 11.0, Color32::from_rgb(238, 184, 94)));
+                });
+
+            columns[1].label(display("FOUNDATIONS & CREDITS", 12.0, AMBER));
+            columns[1].add_space(7.0);
+            Frame::NONE
+                .fill(PANEL)
+                .corner_radius(CornerRadius::same(4))
+                .stroke(Stroke::new(1.0, LINE))
+                .inner_margin(Margin::same(15))
+                .show(&mut columns[1], |ui| {
+                    credit_line(ui, "Dirt Town Mod Loader", "veilednet · Plugin SDK and runtime foundation");
+                    credit_line(ui, "Dirt Town", "Skyturns · the game and in-world map subject");
+                    credit_line(ui, "Typefaces", "Barlow Condensed and IBM Plex Sans · SIL Open Font License");
+                    credit_line(ui, "Native & web tools", "Rust, egui, Node.js, Vite, React, zip, ureq");
+                    credit_line(ui, "Development assistance", "OpenAI Codex · implementation and verification");
+                });
+        });
     }
 
     fn draw_working(&self, ui: &mut egui::Ui, progress: f32, message: &str) {
@@ -506,8 +600,8 @@ impl SetupApp {
             });
         ui.add_space(21.0);
         if ui
-            .add(
-                egui::Button::new(display("Close setup", 16.0, INK))
+                    .add(
+                        egui::Button::new(display("Close launcher", 16.0, INK))
                     .fill(AMBER)
                     .stroke(Stroke::new(1.0, AMBER_HOT))
                     .corner_radius(CornerRadius::same(3))
@@ -542,7 +636,7 @@ impl SetupApp {
         ui.add_space(24.0);
         if ui
             .add(
-                egui::Button::new(display("Close setup", 16.0, INK))
+                egui::Button::new(display("Close launcher", 16.0, INK))
                     .fill(AMBER)
                     .min_size(Vec2::new(164.0, 43.0)),
             )
@@ -572,7 +666,7 @@ impl SetupApp {
         ui.add_space(21.0);
         if ui
             .add(
-                egui::Button::new(display("Back to setup", 15.0, INK))
+                egui::Button::new(display("Back to launcher", 15.0, INK))
                     .fill(AMBER)
                     .min_size(Vec2::new(154.0, 41.0)),
             )
@@ -713,6 +807,12 @@ fn checklist(ui: &mut egui::Ui, text: &str) {
         ui.label(body(text, 11.5, TEXT));
     });
     ui.add_space(5.0);
+}
+
+fn credit_line(ui: &mut egui::Ui, title: &str, detail: &str) {
+    ui.label(display(title, 14.0, TEXT));
+    ui.label(body(detail, 10.5, MUTED));
+    ui.add_space(9.0);
 }
 
 fn warning_box(ui: &mut egui::Ui, text: &str) {
@@ -1148,12 +1248,12 @@ fn main() -> eframe::Result {
             .with_min_inner_size([820.0, 570.0])
             .with_max_inner_size([1040.0, 720.0])
             .with_resizable(true)
-            .with_title("Dirt Map Setup"),
+            .with_title("Dirt Map Launcher"),
         centered: true,
         ..Default::default()
     };
     eframe::run_native(
-        "Dirt Map Setup",
+        "Dirt Map Launcher",
         options,
         Box::new(|cc| Ok(Box::new(SetupApp::new(cc)))),
     )
