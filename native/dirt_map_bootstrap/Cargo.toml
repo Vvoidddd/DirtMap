@@ -1,6 +1,6 @@
 [package]
 name = "dirt-map-bootstrap"
-version = "0.5.0"
+version = "0.5.1"
 edition = "2021"
 description = "Stable Dirt Map loader and user-space auto updater"
 

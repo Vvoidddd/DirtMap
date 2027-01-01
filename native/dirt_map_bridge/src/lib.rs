@@ -48,6 +48,38 @@ static JOBS_OUT: Mutex<Vec<JobOut>> = Mutex::new(Vec::new());
 static JOBS_SUPPORTED: AtomicBool = AtomicBool::new(false);
 static JOB_TICK: AtomicU64 = AtomicU64::new(0);
 static CODE_RANGES: OnceLock<Vec<(usize, usize)>> = OnceLock::new();
+static TERRAIN_SUCCESS_LOGGED: AtomicBool = AtomicBool::new(false);
+static TERRAIN_FAILURE_LOGGED: AtomicBool = AtomicBool::new(false);
+static JOBS_SUCCESS_LOGGED: AtomicBool = AtomicBool::new(false);
+
+unsafe extern "C" {
+    fn dm_read_memory(address: *const c_void, output: *mut c_void, size: usize) -> c_int;
+    fn dm_read_game_string(
+        string_address: usize,
+        output: *mut c_char,
+        capacity: c_int,
+    ) -> c_int;
+    fn dm_call_ground_height(
+        storage: *mut c_void,
+        call_address: usize,
+        x: f32,
+        z: f32,
+        output: *mut f32,
+    ) -> c_int;
+    fn dm_call_ground_material(
+        output: *mut u8,
+        storage: *mut c_void,
+        call_address: usize,
+        position: *mut [f64; 4],
+    ) -> c_int;
+    fn dm_call_ground_name(
+        output: *mut c_char,
+        capacity: c_int,
+        storage: *mut c_void,
+        call_address: usize,
+        material_id: c_int,
+    ) -> c_int;
+}
 
 #[repr(C)]
 struct MlApi {
@@ -145,13 +177,6 @@ struct JobOut {
     progress: f32,
 }
 
-#[repr(C)]
-struct GameString {
-    pointer: usize,
-    length: usize,
-    buffer: [u8; 16],
-}
-
 fn wide(value: impl AsRef<OsStr>) -> Vec<u16> {
     value
         .as_ref()
@@ -247,6 +272,20 @@ fn log(root: &Path, message: &str) {
     }
 }
 
+fn runtime_log(message: &str) {
+    let root = std::env::var_os("DIRT_MAP_LOG_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."));
+    let _ = fs::create_dir_all(&root);
+    if let Ok(mut file) = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(root.join("dirt_map_bridge.log"))
+    {
+        let _ = writeln!(file, "{message}");
+    }
+}
+
 fn launch_host(root: &Path) -> Result<(), String> {
     let bundled = std::env::var_os("DIRT_MAP_RUNTIME")
         .map(PathBuf::from)
@@ -301,6 +340,21 @@ unsafe fn read_value<T: Copy>(address: usize) -> Option<T> {
         return None;
     }
     Some(std::ptr::read_unaligned(address as *const T))
+}
+
+fn guarded_read<T: Copy>(address: usize) -> Option<T> {
+    if address < 0x10000 {
+        return None;
+    }
+    let mut value = std::mem::MaybeUninit::<T>::uninit();
+    let read = unsafe {
+        dm_read_memory(
+            address as *const c_void,
+            value.as_mut_ptr().cast::<c_void>(),
+            std::mem::size_of::<T>(),
+        )
+    };
+    (read != 0).then(|| unsafe { value.assume_init() })
 }
 
 fn executable_sections(game_base: usize) -> Vec<(usize, usize)> {
@@ -534,18 +588,23 @@ fn find_site_terrain_carrier(site: usize) -> Option<usize> {
     let functions = guard.as_ref()?.functions;
     let ranges = CODE_RANGES.get()?;
     for index in 0..count {
-        let Some(machine) = (unsafe { read_value::<usize>(pointer + index * 8) }) else {
+        let Some(machine) = guarded_read::<usize>(pointer + index * 8) else {
             continue;
         };
         if machine < 0x10000 {
             continue;
         }
-        let valid = unsafe {
-            read_value::<usize>(machine + functions.height_check).unwrap_or(0) != 0
-                && read_value::<usize>(machine + functions.height_store).unwrap_or(0) != 0
-                && read_value::<usize>(machine + functions.height_call)
-                    .is_some_and(|address| ranges.iter().any(|(base, size)| address >= *base && address < base + size))
-        };
+        let valid = guarded_read::<usize>(machine + functions.height_check)
+            .unwrap_or(0)
+            != 0
+            && guarded_read::<usize>(machine + functions.height_store).unwrap_or(0) != 0
+            && guarded_read::<usize>(machine + functions.height_call).is_some_and(
+                |address| {
+                    ranges
+                        .iter()
+                        .any(|(base, size)| address >= *base && address < base + size)
+                },
+            );
         if valid {
             return Some(machine);
         }
@@ -559,16 +618,21 @@ unsafe fn ground_height(
     x: f32,
     z: f32,
 ) -> Option<f32> {
-    let check = read_value::<usize>(machine + functions.height_check)?;
-    let storage = read_value::<usize>(machine + functions.height_store)?;
-    let call = read_value::<usize>(machine + functions.height_call)?;
+    let check = guarded_read::<usize>(machine + functions.height_check)?;
+    let storage = guarded_read::<usize>(machine + functions.height_store)?;
+    let call = guarded_read::<usize>(machine + functions.height_call)?;
     if check == 0 || storage == 0 || call == 0 {
         return None;
     }
-    type HeightFn = unsafe extern "system" fn(*mut c_void, *const f32, *const f32) -> f32;
-    let height_fn: HeightFn = std::mem::transmute(call);
-    let value = height_fn(storage as *mut c_void, &x, &z);
-    value.is_finite().then_some(value)
+    let mut value = 0f32;
+    let called = dm_call_ground_height(
+        storage as *mut c_void,
+        call,
+        x,
+        z,
+        &mut value,
+    );
+    (called != 0 && value.is_finite()).then_some(value)
 }
 
 unsafe fn ground_material(
@@ -578,13 +642,13 @@ unsafe fn ground_material(
     height: f32,
     z: f64,
 ) -> String {
-    let Some(check) = read_value::<usize>(machine + functions.material_check) else {
+    let Some(check) = guarded_read::<usize>(machine + functions.material_check) else {
         return "unknown".to_string();
     };
-    let Some(storage) = read_value::<usize>(machine + functions.material_store) else {
+    let Some(storage) = guarded_read::<usize>(machine + functions.material_store) else {
         return "unknown".to_string();
     };
-    let Some(call) = read_value::<usize>(machine + functions.material_call) else {
+    let Some(call) = guarded_read::<usize>(machine + functions.material_call) else {
         return "unknown".to_string();
     };
     if check == 0 || storage == 0 || call == 0 {
@@ -592,41 +656,43 @@ unsafe fn ground_material(
     }
     let mut position = [x, height as f64, z, 0.0];
     let mut output = [0u8; 64];
-    type MaterialFn =
-        unsafe extern "system" fn(*mut u8, *mut c_void, *mut [f64; 4]);
-    let material_fn: MaterialFn = std::mem::transmute(call);
-    material_fn(output.as_mut_ptr(), storage as *mut c_void, &mut position);
+    if dm_call_ground_material(
+        output.as_mut_ptr(),
+        storage as *mut c_void,
+        call,
+        &mut position,
+    ) == 0
+    {
+        return "unknown".to_string();
+    }
     let material_id = i32::from_ne_bytes(output[0..4].try_into().unwrap_or([255; 4]));
     if material_id < 0 {
         return "unknown".to_string();
     }
-    let Some(name_check) = read_value::<usize>(machine + functions.name_check) else {
+    let Some(name_check) = guarded_read::<usize>(machine + functions.name_check) else {
         return format!("material_{material_id}");
     };
-    let Some(name_storage) = read_value::<usize>(machine + functions.name_store) else {
+    let Some(name_storage) = guarded_read::<usize>(machine + functions.name_store) else {
         return format!("material_{material_id}");
     };
-    let Some(name_call) = read_value::<usize>(machine + functions.name_call) else {
+    let Some(name_call) = guarded_read::<usize>(machine + functions.name_call) else {
         return format!("material_{material_id}");
     };
     if name_check == 0 || name_storage == 0 || name_call == 0 {
         return format!("material_{material_id}");
     }
-    let mut key = material_id;
-    let mut name = GameString {
-        pointer: 0,
-        length: 0,
-        buffer: [0; 16],
-    };
-    type NameFn =
-        unsafe extern "system" fn(*mut GameString, *mut c_void, *mut i32);
-    let name_fn: NameFn = std::mem::transmute(name_call);
-    name_fn(&mut name, name_storage as *mut c_void, &mut key);
-    if name.pointer == 0 || name.length == 0 || name.length > 40 {
+    let mut name = [0 as c_char; 48];
+    if dm_call_ground_name(
+        name.as_mut_ptr(),
+        48,
+        name_storage as *mut c_void,
+        name_call,
+        material_id,
+    ) == 0
+    {
         return format!("material_{material_id}");
     }
-    let bytes = std::slice::from_raw_parts(name.pointer as *const u8, name.length);
-    let value = String::from_utf8_lossy(bytes).to_string();
+    let value = CStr::from_ptr(name.as_ptr()).to_string_lossy().to_string();
     if value.is_empty() {
         format!("material_{material_id}")
     } else {
@@ -635,24 +701,21 @@ unsafe fn ground_material(
 }
 
 unsafe fn game_string(address: usize) -> String {
-    let Some(pointer) = read_value::<usize>(address) else {
-        return String::new();
-    };
-    let Some(length) = read_value::<usize>(address + 8) else {
-        return String::new();
-    };
-    if pointer < 0x10000 || length == 0 || length > 400 {
+    let mut buffer = [0 as c_char; 401];
+    if dm_read_game_string(address, buffer.as_mut_ptr(), buffer.len() as c_int) == 0 {
         return String::new();
     }
-    let bytes = std::slice::from_raw_parts(pointer as *const u8, length);
-    String::from_utf8_lossy(bytes).trim().to_string()
+    CStr::from_ptr(buffer.as_ptr())
+        .to_string_lossy()
+        .trim()
+        .to_string()
 }
 
 unsafe fn counted_list(site: usize, offset: usize) -> (usize, usize) {
-    let Some(pointer) = read_value::<usize>(site + offset) else {
+    let Some(pointer) = guarded_read::<usize>(site + offset) else {
         return (0, 0);
     };
-    let Some(count) = read_value::<u64>(site + offset + 8) else {
+    let Some(count) = guarded_read::<u64>(site + offset + 8) else {
         return (0, 0);
     };
     if pointer < 0x10000 || count > 256 {
@@ -681,21 +744,21 @@ unsafe fn sample_jobs(site: usize) {
         }
         return;
     }
-    let mission = read_value::<usize>(site + MISSION_POINTER).unwrap_or(0);
+    let mission = guarded_read::<usize>(site + MISSION_POINTER).unwrap_or(0);
     let (states_pointer, state_count) = if mission >= 0x10000 {
         let pointer =
-            read_value::<usize>(mission + STATES_FROM_MISSION).unwrap_or(0);
+            guarded_read::<usize>(mission + STATES_FROM_MISSION).unwrap_or(0);
         let count =
-            read_value::<u64>(mission + STATES_FROM_MISSION + 8).unwrap_or(0);
+            guarded_read::<u64>(mission + STATES_FROM_MISSION + 8).unwrap_or(0);
         (pointer, count as usize)
     } else {
         (0, 0)
     };
     let (done_pointer, done_count) = if mission >= 0x10000 {
         let pointer =
-            read_value::<usize>(mission + DONE_FROM_MISSION).unwrap_or(0);
+            guarded_read::<usize>(mission + DONE_FROM_MISSION).unwrap_or(0);
         let count =
-            read_value::<u64>(mission + DONE_FROM_MISSION + 8).unwrap_or(0);
+            guarded_read::<u64>(mission + DONE_FROM_MISSION + 8).unwrap_or(0);
         (pointer, count as usize)
     } else {
         (0, 0)
@@ -704,7 +767,7 @@ unsafe fn sample_jobs(site: usize) {
     let mut jobs = Vec::with_capacity(task_count.min(256));
     for index in 0..task_count.min(256) {
         let task = tasks_pointer + index * TASK_STRIDE;
-        let Some(area) = read_value::<[f32; 6]>(task + AREA_OFFSET) else {
+        let Some(area) = guarded_read::<[f32; 6]>(task + AREA_OFFSET) else {
             break;
         };
         if !area.iter().all(|value| value.is_finite()) {
@@ -714,12 +777,14 @@ unsafe fn sample_jobs(site: usize) {
         let mut progress = 0f32;
         if index < state_count && states_pointer >= 0x10000 {
             let state = states_pointer + index * STATE_STRIDE;
-            done = read_value::<u8>(state).unwrap_or(0) != 0;
-            progress = read_value::<f32>(state + 4).unwrap_or(0.0).clamp(0.0, 1.0);
+            done = guarded_read::<u8>(state).unwrap_or(0) != 0;
+            progress = guarded_read::<f32>(state + 4)
+                .unwrap_or(0.0)
+                .clamp(0.0, 1.0);
         }
         if index < done_count && done_pointer >= 0x10000 {
             let record = done_pointer + index * DONE_STRIDE;
-            done = read_value::<i32>(record).unwrap_or(-1) >= 0;
+            done = guarded_read::<i32>(record).unwrap_or(-1) >= 0;
         }
         let name = game_string(task + 8);
         if name.is_empty() {
@@ -746,6 +811,12 @@ unsafe fn sample_jobs(site: usize) {
     if let Ok(mut output) = JOBS_OUT.lock() {
         *output = jobs;
     }
+    let job_count = JOBS_OUT.lock().map(|output| output.len()).unwrap_or(0);
+    if job_count > 0 && !JOBS_SUCCESS_LOGGED.swap(true, Ordering::Relaxed) {
+        runtime_log(&format!(
+            "mission capture produced {job_count} area record(s)"
+        ));
+    }
 }
 
 fn sample_terrain(machine: usize, site: usize) {
@@ -769,6 +840,7 @@ fn sample_terrain(machine: usize, site: usize) {
     }
     let mut samples = Vec::with_capacity(TERRAIN_SAMPLES_PER_TICK);
     let mut changes = Vec::new();
+    let mut produced_height = false;
     for _ in 0..TERRAIN_SAMPLES_PER_TICK {
         let index = state.cursor;
         let column = index % TERRAIN_GRID;
@@ -786,6 +858,7 @@ fn sample_terrain(machine: usize, site: usize) {
                 game_z - TERRAIN_STEP * 0.5,
             )
         } {
+            produced_height = true;
             let material = unsafe {
                 ground_material(
                     machine,
@@ -834,6 +907,13 @@ fn sample_terrain(machine: usize, site: usize) {
     }
     if let Ok(mut output) = TERRAIN_CHANGES_OUT.lock() {
         output.extend(changes);
+    }
+    if produced_height && !TERRAIN_SUCCESS_LOGGED.swap(true, Ordering::Relaxed) {
+        runtime_log("terrain sampler produced its first safe ground reading");
+    } else if !produced_height
+        && !TERRAIN_FAILURE_LOGGED.swap(true, Ordering::Relaxed)
+    {
+        runtime_log("terrain ground query was guarded off for this pass");
     }
 }
 
@@ -894,14 +974,14 @@ unsafe extern "system" fn on_tick(site: usize) {
             sample_jobs(site);
         }
     }
-    let terrain_machine = if controlled_object != 0
+    let terrain_machine = if JOBS_SUPPORTED.load(Ordering::Relaxed) {
+        find_site_terrain_carrier(site)
+    } else if controlled_object != 0
         && machine
             .as_deref()
             .is_some_and(|name| !name.eq_ignore_ascii_case("walker"))
     {
         Some(controlled_object)
-    } else if JOBS_SUPPORTED.load(Ordering::Relaxed) {
-        find_site_terrain_carrier(site)
     } else {
         None
     };
@@ -1006,7 +1086,7 @@ fn sample_json(
         .collect::<Vec<_>>()
         .join(",");
     format!(
-        "{{\"session\":{{\"id\":\"dirt-town-{:x}\",\"mapName\":\"Dirt Town live map\",\"gameBuild\":0,\"modVersion\":\"0.5.0\"}},\"players\":[{{\"id\":\"local-player\",\"name\":\"You\",\"x\":{map_x},\"z\":{map_z},\"heading\":0,\"isSelf\":true}}],\"jobs\":[{}],\"terrain\":{{\"originX\":0,\"originZ\":0,\"cellSize\":{:.0},\"width\":128,\"height\":128,\"revision\":{},\"samples\":[{}],\"changes\":[{}]}}{machine}}}",
+        "{{\"session\":{{\"id\":\"dirt-town-{:x}\",\"mapName\":\"Dirt Town live map\",\"gameBuild\":0,\"modVersion\":\"0.5.1\"}},\"players\":[{{\"id\":\"local-player\",\"name\":\"You\",\"x\":{map_x},\"z\":{map_z},\"heading\":0,\"isSelf\":true}}],\"jobs\":[{}],\"terrain\":{{\"originX\":0,\"originZ\":0,\"cellSize\":{:.0},\"width\":128,\"height\":128,\"revision\":{},\"samples\":[{}],\"changes\":[{}]}}{machine}}}",
         sample.site,
         jobs,
         TERRAIN_STEP,
