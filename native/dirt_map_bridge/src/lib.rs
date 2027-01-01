@@ -27,6 +27,7 @@ use windows_sys::Win32::System::LibraryLoader::{
 use windows_sys::Win32::System::Threading::{
     CreateProcessW, GetCurrentProcessId, CREATE_NO_WINDOW, PROCESS_INFORMATION, STARTUPINFOW,
 };
+use windows_sys::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow;
 
 const MOD_ID: &[u8] = b"dirt_map_bridge\0";
 const ML_API_VERSION: c_int = 5;
@@ -330,6 +331,7 @@ fn launch_host(root: &Path) -> Result<(), String> {
         return Err("Windows could not start the bundled Dirt Map host".to_string());
     }
     unsafe {
+        AllowSetForegroundWindow(process.dwProcessId);
         CloseHandle(process.hThread);
         CloseHandle(process.hProcess);
     }
@@ -830,11 +832,11 @@ unsafe fn sample_jobs(site: usize) {
             name,
             sheet,
             material: game_string(task + 0x88),
-            x: area[0] + 512.0,
-            z: 512.0 - area[1],
+            x: area[0],
+            z: area[1],
             width: area[2],
             length: area[3],
-            yaw: ((-area[4]) % 360.0 + 360.0) % 360.0,
+            yaw: ((area[4] % 360.0) + 360.0) % 360.0,
             done,
             progress,
         });
@@ -878,15 +880,15 @@ fn sample_terrain(machine: usize, site: usize) {
         let row = index / TERRAIN_GRID;
         let map_x = column as f32 * TERRAIN_STEP;
         let map_z = row as f32 * TERRAIN_STEP;
-        let game_x = map_x - 512.0;
-        let game_z = 512.0 - map_z;
+        let game_x = map_x;
+        let game_z = map_z;
 
         if let Some(height) = unsafe {
             ground_height(
                 machine,
                 &state.functions,
                 game_x + TERRAIN_STEP * 0.5,
-                game_z - TERRAIN_STEP * 0.5,
+                game_z + TERRAIN_STEP * 0.5,
             )
         } {
             produced_height = true;
@@ -894,9 +896,9 @@ fn sample_terrain(machine: usize, site: usize) {
                 ground_material(
                     machine,
                     &state.functions,
-                    game_x as f64,
-                    height,
-                    game_z as f64,
+                    game_x as f64 + TERRAIN_STEP as f64 * 0.5,
+                    height - 0.2,
+                    game_z as f64 + TERRAIN_STEP as f64 * 0.5,
                 )
             };
             let id = format!("{column}:{row}");
@@ -1061,10 +1063,9 @@ fn sample_json(
     terrain_revision: u64,
     jobs: &[JobOut],
 ) -> String {
-    // Game coordinates are centered around their site origin, with X east
-    // and Z north. Map space is 0..1024 with Z increasing south.
-    let map_x = format!("{:.2}", sample.x + 512.0);
-    let map_z = format!("{:.2}", 512.0 - sample.z);
+    // Site-space coordinates already span the 0..1024 metre map grid.
+    let map_x = format!("{:.2}", sample.x);
+    let map_z = format!("{:.2}", sample.z);
     let machine = sample
         .machine
         .as_ref()
@@ -1122,7 +1123,7 @@ fn sample_json(
         .collect::<Vec<_>>()
         .join(",");
     format!(
-        "{{\"session\":{{\"id\":\"dirt-town-{:x}\",\"mapName\":\"Dirt Town live map\",\"gameBuild\":0,\"modVersion\":\"0.5.2\"}},\"players\":[{{\"id\":\"local-player\",\"name\":\"You\",\"x\":{map_x},\"z\":{map_z},\"heading\":0,\"isSelf\":true}}],\"jobs\":[{}],\"terrain\":{{\"originX\":0,\"originZ\":0,\"cellSize\":{:.0},\"width\":128,\"height\":128,\"revision\":{},\"samples\":[{}],\"changes\":[{}]}}{machine}}}",
+        "{{\"session\":{{\"id\":\"dirt-town-{:x}\",\"mapName\":\"Dirt Town live map\",\"gameBuild\":0,\"modVersion\":\"0.5.5\"}},\"players\":[{{\"id\":\"local-player\",\"name\":\"You\",\"x\":{map_x},\"z\":{map_z},\"heading\":0,\"isSelf\":true}}],\"jobs\":[{}],\"terrain\":{{\"originX\":0,\"originZ\":0,\"cellSize\":{:.0},\"width\":128,\"height\":128,\"revision\":{},\"samples\":[{}],\"changes\":[{}]}}{machine}}}",
         sample.site,
         jobs,
         TERRAIN_STEP,

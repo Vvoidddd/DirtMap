@@ -72,12 +72,35 @@ function openMap() {
   const shownHost = HOST === "0.0.0.0" ? "localhost" : HOST;
   const url = `http://${shownHost}:${PORT}/?launch=game`;
   if (process.platform === "win32") {
-    const child = spawn("explorer.exe", [url], {
+    const command = `start "" "${url}"`;
+    const child = spawn(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", command], {
       detached: true,
       stdio: "ignore",
       windowsHide: true,
     });
     child.unref();
+    // A fullscreen game often leaves the newly opened browser behind the
+    // game. Ask Windows Shell to focus its visible Dirt Map tab after startup.
+    const focus = spawn(
+      "powershell.exe",
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-WindowStyle",
+        "Hidden",
+        "-Command",
+        "$shell = New-Object -ComObject WScript.Shell; $deadline = (Get-Date).AddSeconds(12); do { $window = Get-Process | Where-Object { $_.MainWindowTitle -like 'Dirt Map*' } | Sort-Object StartTime -Descending | Select-Object -First 1; if ($window -and $shell.AppActivate($window.Id)) { Write-Output \"Focused browser PID $($window.Id)\"; exit 0 }; Start-Sleep -Milliseconds 300 } while ((Get-Date) -lt $deadline); Write-Output 'Dirt Map window was not ready to focus'; exit 1",
+      ],
+      {
+        detached: false,
+        stdio: "ignore",
+        windowsHide: true,
+      },
+    );
+    focus.on("close", (code) => {
+      if (code === 0) console.log("Dirt Map browser window focused.");
+    });
+    console.log("Default browser launch dispatched and focus requested.");
   } else {
     const command = process.platform === "darwin" ? "open" : "xdg-open";
     const child = spawn(command, [url], {
@@ -85,6 +108,7 @@ function openMap() {
       stdio: "ignore",
     });
     child.unref();
+    console.log("Default browser launch dispatched.");
   }
 }
 

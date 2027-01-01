@@ -239,7 +239,11 @@ export default function App() {
   const terrainMaterials = useMemo(() => {
     const counts = new Map<string, number>();
     telemetry.terrain.samples.forEach((sample) => {
-      counts.set(sample.material, (counts.get(sample.material) ?? 0) + 1);
+      const material =
+        sample.material.toLowerCase() === "unknown"
+          ? "elevation"
+          : sample.material;
+      counts.set(material, (counts.get(material) ?? 0) + 1);
     });
     return [...counts.entries()]
       .sort((left, right) => right[1] - left[1])

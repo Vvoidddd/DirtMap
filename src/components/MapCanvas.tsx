@@ -113,6 +113,28 @@ function parseHexColor(value: string) {
     : [140, 138, 109];
 }
 
+function elevationColor(value: number) {
+  const stops: Array<[number, [number, number, number]]> = [
+    [0.0, [130, 181, 205]],
+    [0.18, [112, 158, 116]],
+    [0.38, [166, 168, 126]],
+    [0.62, [206, 190, 151]],
+    [0.82, [177, 148, 121]],
+    [1.0, [137, 116, 105]],
+  ];
+  const normalized = Math.min(1, Math.max(0, value));
+  for (let index = 1; index < stops.length; index += 1) {
+    if (normalized > stops[index][0]) continue;
+    const [leftAt, left] = stops[index - 1];
+    const [rightAt, right] = stops[index];
+    const amount = (normalized - leftAt) / (rightAt - leftAt);
+    return left.map((channel, channelIndex) =>
+      Math.round(channel + (right[channelIndex] - channel) * amount),
+    );
+  }
+  return stops[stops.length - 1][1];
+}
+
 function buildTerrainRaster(samples: TerrainSample[]) {
   if (samples.length === 0) return null;
   let columns = 0;
@@ -136,6 +158,10 @@ function buildTerrainRaster(samples: TerrainSample[]) {
     heights[index] = sample.height;
     materials[index] = sample.material.toLowerCase();
   });
+  const finiteHeights = Array.from(heights).filter(Number.isFinite);
+  const minimumHeight = Math.min(...finiteHeights);
+  const maximumHeight = Math.max(...finiteHeights);
+  const heightRange = Math.max(1, maximumHeight - minimumHeight);
 
   const canvas = document.createElement("canvas");
   canvas.width = columns;
@@ -160,13 +186,21 @@ function buildTerrainRaster(samples: TerrainSample[]) {
         ? (down - up) / 2
         : 0;
       const shade = Math.min(1.2, Math.max(0.62, 0.93 - gradientX * 0.08 - gradientZ * 0.055));
-      const [red, green, blue] = parseHexColor(
-        TERRAIN_COLORS[materials[index]] ?? "#8e8b70",
-      );
+      const materialColor = TERRAIN_COLORS[materials[index]];
+      const [red, green, blue] = materialColor
+        ? parseHexColor(materialColor)
+        : elevationColor((height - minimumHeight) / heightRange);
       const contourDifference =
-        Math.abs((Math.floor(height / 2) - Math.floor(right / 2)) || 0) +
-        Math.abs((Math.floor(height / 2) - Math.floor(down / 2)) || 0);
-      const contourShade = contourDifference > 0 ? 0.72 : 1;
+        Math.abs((Math.floor(height / 5) - Math.floor(right / 5)) || 0) +
+        Math.abs((Math.floor(height / 5) - Math.floor(down / 5)) || 0);
+      const isIndexContour =
+        Number.isFinite(right) &&
+        Math.floor(height / 25) !== Math.floor(right / 25);
+      const contourShade = isIndexContour
+        ? 0.55
+        : contourDifference > 0
+          ? 0.78
+          : 1;
       const pixel = index * 4;
       image.data[pixel] = Math.min(255, red * shade * contourShade);
       image.data[pixel + 1] = Math.min(255, green * shade * contourShade);
