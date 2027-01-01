@@ -16,19 +16,19 @@
 
 :root {
   font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
-  color: #ece9dc;
-  background: #0f1411;
-  --deep: #0f1411;
-  --ink: #141a16;
-  --panel: #1a211b;
-  --raised: #222a23;
-  --line: #354037;
-  --text: #ece9dc;
-  --muted: #a3aa9f;
-  --faint: #727b71;
-  --amber: #d99b47;
-  --amber-light: #efb965;
-  --moss: #91ad75;
+  color: #d9d8d0;
+  background: #0b1012;
+  --deep: #0b1012;
+  --ink: #101719;
+  --panel: #151e20;
+  --raised: #1c282a;
+  --line: #2c3b3d;
+  --text: #d9d8d0;
+  --muted: #8f9b99;
+  --faint: #657371;
+  --amber: #b77b5a;
+  --amber-light: #cf9a77;
+  --moss: #7f9c90;
 }
 
 * {
@@ -44,9 +44,22 @@ body {
   min-width: 320px;
   color: var(--text);
   background:
-    radial-gradient(ellipse at 90% 3%, rgba(145, 173, 117, 0.07), transparent 28rem),
-    linear-gradient(180deg, #111713 0, var(--deep) 30rem);
+    radial-gradient(ellipse at 90% 3%, rgba(127, 156, 144, 0.08), transparent 30rem),
+    linear-gradient(180deg, #0e1618 0, var(--deep) 32rem);
   line-height: 1.55;
+}
+
+.scroll-progress {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 100;
+  height: 2px;
+  background: linear-gradient(90deg, var(--moss), var(--amber-light));
+  box-shadow: 0 0 16px rgba(127, 156, 144, 0.3);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 80ms linear;
+  pointer-events: none;
 }
 
 a {
@@ -67,9 +80,19 @@ img {
   justify-content: space-between;
   min-height: 70px;
   padding: 0 max(24px, calc((100vw - 1180px) / 2));
-  background: rgba(15, 20, 17, 0.88);
-  border-bottom: 1px solid rgba(79, 93, 80, 0.55);
-  backdrop-filter: blur(15px);
+  background: rgba(11, 16, 18, 0.72);
+  border-bottom: 1px solid rgba(44, 59, 61, 0.52);
+  backdrop-filter: blur(18px) saturate(115%);
+  transition:
+    background-color 280ms ease,
+    border-color 280ms ease,
+    box-shadow 280ms ease;
+}
+
+.site-header.is-scrolled {
+  background: rgba(11, 16, 18, 0.94);
+  border-color: rgba(55, 74, 76, 0.75);
+  box-shadow: 0 14px 42px rgba(0, 0, 0, 0.2);
 }
 
 .brand {
@@ -118,10 +141,14 @@ nav a {
   color: var(--muted);
   font-size: 12px;
   text-decoration: none;
+  transition:
+    color 180ms ease,
+    transform 180ms ease;
 }
 
 nav a:hover {
   color: var(--text);
+  transform: translateY(-1px);
 }
 
 main {
@@ -196,6 +223,12 @@ h1 {
   font-family: "Barlow Condensed", "Arial Narrow", sans-serif;
   font-size: 19px;
   font-weight: 600;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.12);
+  transition:
+    background-color 200ms ease,
+    border-color 200ms ease,
+    box-shadow 220ms ease,
+    transform 220ms cubic-bezier(0.22, 0.8, 0.28, 1);
 }
 
 .download-button span {
@@ -206,6 +239,8 @@ h1 {
 
 .download-button:hover {
   background: var(--amber-light);
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.2);
+  transform: translateY(-2px);
 }
 
 .download-button.compact {
@@ -235,7 +270,17 @@ h1 {
   border: 1px solid #3d493e;
   border-top: 4px solid var(--amber);
   border-radius: 3px;
-  transform: rotate(0.8deg);
+  transform: rotate(0.55deg);
+  transition:
+    transform 420ms cubic-bezier(0.22, 0.8, 0.28, 1),
+    border-color 250ms ease,
+    box-shadow 250ms ease;
+}
+
+.field-note:hover {
+  border-color: #405255;
+  box-shadow: 0 18px 45px rgba(0, 0, 0, 0.14);
+  transform: rotate(0deg) translateY(-3px);
 }
 
 .note-pin {
@@ -244,7 +289,7 @@ h1 {
   right: 27px;
   width: 12px;
   height: 12px;
-  background: #8caa70;
+  background: #7f9c90;
   border: 3px solid #151b17;
   border-radius: 50%;
   box-shadow: 0 0 0 1px #607357;
@@ -288,12 +333,23 @@ h1 {
 }
 
 .product-frame {
+  --tilt-x: 0deg;
+  --tilt-y: 0deg;
   overflow: hidden;
   margin-bottom: 122px;
   background: #171d18;
   border: 1px solid #3b473d;
   border-radius: 7px;
   box-shadow: 0 30px 90px rgba(0, 0, 0, 0.35);
+  transform: perspective(1200px) rotateX(var(--tilt-x)) rotateY(var(--tilt-y));
+  transition:
+    transform 420ms cubic-bezier(0.22, 0.8, 0.28, 1),
+    border-color 240ms ease;
+  will-change: transform;
+}
+
+.product-frame:hover {
+  border-color: #405357;
 }
 
 .frame-bar {
@@ -370,6 +426,14 @@ h1 {
   padding: 27px 0 29px;
   gap: 17px;
   border-bottom: 1px solid var(--line);
+  transition:
+    border-color 220ms ease,
+    padding-left 240ms cubic-bezier(0.22, 0.8, 0.28, 1);
+}
+
+.feature-list li:hover {
+  padding-left: 7px;
+  border-color: color-mix(in srgb, var(--line), var(--moss) 45%);
 }
 
 .feature-list li > span {
@@ -399,7 +463,7 @@ h1 {
   padding: 67px 60px 69px;
   gap: 80px;
   background:
-    radial-gradient(ellipse at 100% 0, rgba(145, 173, 117, 0.09), transparent 31rem),
+    radial-gradient(ellipse at 100% 0, rgba(127, 156, 144, 0.09), transparent 31rem),
     #181f1a;
   border-top: 1px solid #364238;
   border-bottom: 1px solid #364238;
@@ -445,6 +509,31 @@ code {
   background: var(--panel);
   border: 1px solid var(--line);
   border-left: 4px solid var(--moss);
+}
+
+.reveal {
+  opacity: 0;
+  transform: translateY(18px);
+  transition:
+    opacity 620ms cubic-bezier(0.22, 0.8, 0.28, 1) var(--reveal-delay, 0ms),
+    transform 620ms cubic-bezier(0.22, 0.8, 0.28, 1) var(--reveal-delay, 0ms);
+}
+
+.reveal.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.field-note.reveal {
+  transform: translateY(18px) rotate(1.5deg);
+}
+
+.field-note.reveal.is-visible {
+  transform: translateY(0) rotate(0.55deg);
+}
+
+.field-note.reveal.is-visible:hover {
+  transform: translateY(-3px) rotate(0deg);
 }
 
 .credits h3 {
@@ -562,5 +651,15 @@ footer > a:last-child {
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
+  }
+
+  .reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+
+  .product-frame {
+    transform: none;
   }
 }

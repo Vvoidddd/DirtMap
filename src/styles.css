@@ -1,24 +1,24 @@
 :root {
   font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
-  color: #ece9dc;
-  background: #111612;
+  color: #d9d8d0;
+  background: #0b1012;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
-  --ink: #141a16;
-  --ink-deep: #0f1411;
-  --panel: #1a211b;
-  --panel-raised: #222a23;
-  --panel-hover: #2a342b;
-  --line: #354037;
+  --ink: #101719;
+  --ink-deep: #0b1012;
+  --panel: #151e20;
+  --panel-raised: #1c282a;
+  --panel-hover: #243538;
+  --line: #2c3b3d;
   --line-soft: rgba(235, 232, 214, 0.09);
-  --text: #ece9dc;
-  --muted: #a3aa9f;
-  --faint: #737c72;
-  --amber: #d99b47;
-  --amber-hot: #efb965;
-  --danger: #d96f58;
-  --sage: #91ad75;
-  --paper: #eee9da;
+  --text: #d9d8d0;
+  --muted: #8f9b99;
+  --faint: #657371;
+  --amber: #b77b5a;
+  --amber-hot: #cf9a77;
+  --danger: #c87970;
+  --sage: #7f9c90;
+  --paper: #dedbd0;
 }
 
 * {
@@ -54,6 +54,25 @@ textarea {
   -webkit-tap-highlight-color: transparent;
 }
 
+button,
+input,
+textarea,
+.crew-row,
+.pin-list button,
+.job-list > button,
+.background-button,
+.map-controls,
+.tool-rail,
+.pin-palette,
+.toast {
+  transition:
+    color 180ms ease,
+    background-color 200ms ease,
+    border-color 200ms ease,
+    box-shadow 220ms ease,
+    transform 220ms cubic-bezier(0.22, 0.8, 0.28, 1);
+}
+
 button:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
@@ -65,6 +84,12 @@ canvas:focus-visible {
 button:disabled {
   cursor: not-allowed;
   opacity: 0.38;
+}
+
+.primary-action:active,
+.tool-rail button:active,
+.map-controls button:active {
+  transform: scale(0.97);
 }
 
 .visually-hidden {
@@ -100,10 +125,10 @@ button:disabled {
   background-image: radial-gradient(
     ellipse at 18% -80%,
     transparent 54%,
-    rgba(145, 173, 117, 0.09) 55%,
+    rgba(127, 156, 144, 0.09) 55%,
     transparent 56%,
     transparent 69%,
-    rgba(217, 155, 71, 0.07) 70%,
+    rgba(183, 123, 90, 0.07) 70%,
     transparent 71%
   );
   border-bottom: 1px solid #2d372f;
@@ -142,7 +167,7 @@ button:disabled {
   bottom: -12px;
   width: 35px;
   height: 35px;
-  border: 1px solid rgba(145, 173, 117, 0.35);
+  border: 1px solid rgba(127, 156, 144, 0.35);
   border-radius: 50%;
   content: "";
 }
@@ -152,7 +177,7 @@ button:disabled {
   bottom: -6px;
   width: 23px;
   height: 23px;
-  border-color: rgba(217, 155, 71, 0.45);
+  border-color: rgba(183, 123, 90, 0.45);
 }
 
 .brand-copy {
@@ -236,7 +261,7 @@ button:disabled {
 
 .feed-pill.feed-live {
   color: #dff0c5;
-  border-color: rgba(168, 197, 122, 0.4);
+  border-color: rgba(127, 156, 144, 0.4);
   background: rgba(110, 137, 76, 0.18);
 }
 
@@ -250,8 +275,8 @@ button:disabled {
 
 .feed-pill.feed-waiting {
   color: #f2dfbd;
-  border-color: rgba(242, 169, 59, 0.38);
-  background: rgba(242, 169, 59, 0.1);
+  border-color: rgba(183, 123, 90, 0.38);
+  background: rgba(183, 123, 90, 0.1);
 }
 
 .feed-pill.feed-waiting svg {
@@ -413,11 +438,13 @@ button:disabled {
 .tool-rail button:hover {
   color: var(--text);
   background: #293027;
+  transform: translateX(2px);
 }
 
 .tool-rail button.active {
   color: #191c17;
   background: var(--amber);
+  transform: translateX(2px);
 }
 
 .tool-rail button span {
@@ -525,6 +552,7 @@ button:disabled {
 .map-controls button:hover {
   color: var(--text);
   background: #30372d;
+  transform: translateX(-2px);
 }
 
 .tool-hint {
@@ -608,7 +636,7 @@ button:disabled {
   padding: 0 8px;
   margin-right: 8px;
   color: var(--amber);
-  background: rgba(242, 169, 59, 0.08);
+  background: rgba(183, 123, 90, 0.08);
   border-right: 1px solid rgba(231, 228, 211, 0.13);
   font-family: "Barlow Condensed", sans-serif;
   font-weight: 700;
@@ -722,7 +750,7 @@ button:disabled {
   padding: 30px;
   color: var(--text);
   background:
-    radial-gradient(circle at 50% 42%, rgba(242, 169, 59, 0.08), transparent 31%),
+    radial-gradient(circle at 50% 42%, rgba(183, 123, 90, 0.08), transparent 31%),
     rgba(15, 19, 15, 0.91);
   backdrop-filter: blur(5px);
   text-align: center;
@@ -754,7 +782,7 @@ button:disabled {
 .waiting-rig > span {
   position: absolute;
   inset: 0;
-  border: 1px solid rgba(242, 169, 59, 0.22);
+  border: 1px solid rgba(183, 123, 90, 0.22);
   border-radius: 50%;
   animation: waiting-sweep 2.4s linear infinite;
 }
@@ -794,8 +822,8 @@ button:disabled {
 .waiting-label {
   padding: 4px 8px;
   color: #dce7cb;
-  background: rgba(168, 197, 122, 0.1);
-  border: 1px solid rgba(168, 197, 122, 0.25);
+  background: rgba(127, 156, 144, 0.1);
+  border: 1px solid rgba(127, 156, 144, 0.25);
   border-radius: 2px;
   font-size: 9px;
   font-weight: 680;
@@ -857,12 +885,12 @@ button:disabled {
 
 .waiting-steps i.complete {
   background: var(--sage);
-  box-shadow: 0 0 0 3px rgba(168, 197, 122, 0.1);
+  box-shadow: 0 0 0 3px rgba(127, 156, 144, 0.1);
 }
 
 .waiting-steps i.active {
   background: var(--amber);
-  box-shadow: 0 0 0 3px rgba(242, 169, 59, 0.12);
+  box-shadow: 0 0 0 3px rgba(183, 123, 90, 0.12);
   animation: waiting-pulse 1.5s ease-in-out infinite;
 }
 
@@ -883,6 +911,7 @@ button:disabled {
   background: var(--panel);
   border-left: 1px solid #343b32;
   box-shadow: -10px 0 32px rgba(5, 8, 5, 0.2);
+  animation: inspector-settle 420ms cubic-bezier(0.22, 0.8, 0.28, 1) both;
 }
 
 .inspector-scroll {
@@ -1180,8 +1209,8 @@ button:disabled {
 
 .jobs-visibility.active {
   color: #dceabb;
-  border-color: rgba(168, 197, 122, 0.45);
-  background: rgba(168, 197, 122, 0.1);
+  border-color: rgba(127, 156, 144, 0.45);
+  background: rgba(127, 156, 144, 0.1);
 }
 
 .job-list {
@@ -1348,7 +1377,7 @@ button:disabled {
 
 .pin-editor-title button:hover {
   color: #ffd8cd;
-  background: rgba(226, 109, 79, 0.18);
+  background: rgba(200, 121, 112, 0.18);
 }
 
 .pin-editor label {
@@ -1457,8 +1486,8 @@ button:disabled {
 .telemetry-status {
   padding: 4px 7px;
   color: #d8eabf;
-  background: rgba(168, 197, 122, 0.13);
-  border: 1px solid rgba(168, 197, 122, 0.28);
+  background: rgba(127, 156, 144, 0.13);
+  border: 1px solid rgba(127, 156, 144, 0.28);
   border-radius: 2px;
   font-size: 8px;
   font-weight: 720;
@@ -1596,17 +1625,17 @@ button:disabled {
   background: var(--sage);
   border: 1px solid #171b17;
   transform: rotate(45deg);
-  box-shadow: 0 0 0 1px rgba(168, 197, 122, 0.46);
+  box-shadow: 0 0 0 1px rgba(127, 156, 144, 0.46);
 }
 
 .stick-list .stick-near i {
   background: var(--amber);
-  box-shadow: 0 0 0 1px rgba(242, 169, 59, 0.48);
+  box-shadow: 0 0 0 1px rgba(183, 123, 90, 0.48);
 }
 
 .stick-list .stick-off i {
   background: var(--danger);
-  box-shadow: 0 0 0 1px rgba(226, 109, 79, 0.5);
+  box-shadow: 0 0 0 1px rgba(200, 121, 112, 0.5);
 }
 
 .stick-list span {
@@ -1661,8 +1690,8 @@ button:disabled {
   width: 34px;
   height: 34px;
   color: var(--amber);
-  background: rgba(242, 169, 59, 0.09);
-  border: 1px solid rgba(242, 169, 59, 0.2);
+  background: rgba(183, 123, 90, 0.09);
+  border: 1px solid rgba(183, 123, 90, 0.2);
   border-radius: 2px;
 }
 
@@ -2009,6 +2038,13 @@ button:disabled {
   }
 }
 
+@keyframes inspector-settle {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+}
+
 @keyframes waiting-sweep {
   to {
     transform: rotate(360deg);
@@ -2228,5 +2264,6 @@ button:disabled {
     scroll-behavior: auto !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

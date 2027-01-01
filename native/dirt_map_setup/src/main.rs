@@ -28,18 +28,18 @@ const FONT_BODY: &[u8] = include_bytes!("../assets/IBMPlexSans.ttf");
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 const SERVER_URL: &str = "http://127.0.0.1:8787/";
-const INK: Color32 = Color32::from_rgb(22, 23, 23);
-const INK_DEEP: Color32 = Color32::from_rgb(15, 16, 16);
-const PANEL: Color32 = Color32::from_rgb(31, 33, 33);
-const PANEL_RAISED: Color32 = Color32::from_rgb(42, 45, 45);
-const LINE: Color32 = Color32::from_rgb(68, 72, 70);
-const TEXT: Color32 = Color32::from_rgb(235, 229, 214);
-const MUTED: Color32 = Color32::from_rgb(166, 163, 153);
-const FAINT: Color32 = Color32::from_rgb(116, 116, 110);
-const AMBER: Color32 = Color32::from_rgb(211, 116, 66);
-const AMBER_HOT: Color32 = Color32::from_rgb(238, 147, 91);
-const SAGE: Color32 = Color32::from_rgb(146, 180, 133);
-const DANGER: Color32 = Color32::from_rgb(216, 102, 86);
+const INK: Color32 = Color32::from_rgb(16, 23, 25);
+const INK_DEEP: Color32 = Color32::from_rgb(11, 16, 18);
+const PANEL: Color32 = Color32::from_rgb(21, 30, 32);
+const PANEL_RAISED: Color32 = Color32::from_rgb(28, 40, 42);
+const LINE: Color32 = Color32::from_rgb(44, 59, 61);
+const TEXT: Color32 = Color32::from_rgb(217, 216, 208);
+const MUTED: Color32 = Color32::from_rgb(143, 155, 153);
+const FAINT: Color32 = Color32::from_rgb(101, 115, 113);
+const AMBER: Color32 = Color32::from_rgb(183, 123, 90);
+const AMBER_HOT: Color32 = Color32::from_rgb(207, 154, 119);
+const SAGE: Color32 = Color32::from_rgb(127, 156, 144);
+const DANGER: Color32 = Color32::from_rgb(200, 121, 112);
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -83,6 +83,7 @@ struct SetupApp {
     sender: Sender<WorkerMessage>,
     receiver: Receiver<WorkerMessage>,
     last_process_check: Instant,
+    screen_key: u8,
 }
 
 impl SetupApp {
@@ -107,6 +108,7 @@ impl SetupApp {
             sender,
             receiver,
             last_process_check: Instant::now(),
+            screen_key: 0,
         }
     }
 
@@ -261,9 +263,16 @@ impl SetupApp {
     }
 
     fn draw_main(&mut self, context: &egui::Context) {
+        let enter = context.animate_value_with_time(
+            egui::Id::new("launcher-screen-enter"),
+            1.0,
+            0.26,
+        );
         egui::CentralPanel::default()
-            .frame(Frame::NONE.fill(INK).inner_margin(Margin::symmetric(34, 31)))
+            .frame(Frame::NONE.fill(INK).inner_margin(Margin::symmetric(38, 34)))
             .show(context, |ui| {
+                ui.add_space((1.0 - enter) * 10.0);
+                ui.multiply_opacity(enter);
                 match &self.screen {
                     Screen::Ready => self.draw_ready(ui, context),
                     Screen::About => {
@@ -819,6 +828,13 @@ impl eframe::App for SetupApp {
             self.last_process_check = Instant::now();
         }
         self.poll_worker();
+        let current_screen = screen_key(&self.screen);
+        if current_screen != self.screen_key {
+            self.screen_key = current_screen;
+            context.data_mut(|data| {
+                data.insert_temp(egui::Id::new("launcher-screen-enter"), 0.0_f32);
+            });
+        }
         self.draw_header(context);
         self.draw_main(context);
     }
@@ -826,6 +842,19 @@ impl eframe::App for SetupApp {
 
 fn display_family() -> FontFamily {
     FontFamily::Name("Barlow Condensed".into())
+}
+
+fn screen_key(screen: &Screen) -> u8 {
+    match screen {
+        Screen::Ready => 0,
+        Screen::About => 1,
+        Screen::Settings => 2,
+        Screen::Working { .. } => 3,
+        Screen::Complete => 4,
+        Screen::Removing => 5,
+        Screen::Removed => 6,
+        Screen::Error(_) => 7,
+    }
 }
 
 fn display(text: impl Into<String>, size: f32, color: Color32) -> RichText {
@@ -882,6 +911,7 @@ fn configure_style(context: &egui::Context) {
     context.set_visuals(visuals);
 
     let mut style = (*context.style()).clone();
+    style.animation_time = 0.22;
     style.spacing.item_spacing = Vec2::new(9.0, 8.0);
     style.spacing.button_padding = Vec2::new(13.0, 8.0);
     style.visuals.widgets.inactive.corner_radius = CornerRadius::same(3);

@@ -72,9 +72,9 @@ $graphics.Clear([System.Drawing.ColorTranslator]::FromHtml("#151c17"))
 $borderPen = [System.Drawing.Pen]::new([System.Drawing.ColorTranslator]::FromHtml("#3d4a3e"), 7)
 $graphics.DrawRectangle($borderPen, 7, 7, 242, 242)
 $contourPens = @(
-    [System.Drawing.Pen]::new([System.Drawing.Color]::FromArgb(62, 145, 173, 117), 5),
-    [System.Drawing.Pen]::new([System.Drawing.Color]::FromArgb(86, 145, 173, 117), 5),
-    [System.Drawing.Pen]::new([System.Drawing.Color]::FromArgb(72, 217, 155, 71), 5)
+    [System.Drawing.Pen]::new([System.Drawing.Color]::FromArgb(64, 127, 156, 144), 5),
+    [System.Drawing.Pen]::new([System.Drawing.Color]::FromArgb(88, 127, 156, 144), 5),
+    [System.Drawing.Pen]::new([System.Drawing.Color]::FromArgb(76, 183, 123, 90), 5)
 )
 $graphics.DrawEllipse($contourPens[0], 132, -44, 178, 178)
 $graphics.DrawEllipse($contourPens[1], 153, -24, 135, 135)
@@ -86,11 +86,11 @@ $wordFormat.Alignment = [System.Drawing.StringAlignment]::Center
 $wordFormat.LineAlignment = [System.Drawing.StringAlignment]::Center
 $wordRect = [System.Drawing.RectangleF]::new(16, 73, 224, 106)
 $graphics.DrawString("DirtMap", $wordFont, $wordBrush, $wordRect, $wordFormat)
-$accentPen = [System.Drawing.Pen]::new([System.Drawing.ColorTranslator]::FromHtml("#d99b47"), 10)
+$accentPen = [System.Drawing.Pen]::new([System.Drawing.ColorTranslator]::FromHtml("#b77b5a"), 10)
 $accentPen.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
 $accentPen.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
 $graphics.DrawLine($accentPen, 67, 187, 184, 187)
-$graphics.FillEllipse([System.Drawing.SolidBrush]::new([System.Drawing.ColorTranslator]::FromHtml("#d99b47")), 198, 181, 12, 12)
+$graphics.FillEllipse([System.Drawing.SolidBrush]::new([System.Drawing.ColorTranslator]::FromHtml("#b77b5a")), 198, 181, 12, 12)
 $graphics.Dispose()
 $pngPath = Join-Path $assets "installer-preview.png"
 $bitmap.Save($pngPath, [System.Drawing.Imaging.ImageFormat]::Png)
