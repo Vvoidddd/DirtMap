@@ -2,6 +2,7 @@
 
 use std::fs::{self, File};
 use std::io::{Cursor, Read, Write};
+use std::net::{SocketAddr, TcpStream};
 use std::os::windows::process::CommandExt;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
@@ -26,18 +27,19 @@ const FONT_DISPLAY: &[u8] = include_bytes!("../assets/BarlowCondensed-SemiBold.t
 const FONT_BODY: &[u8] = include_bytes!("../assets/IBMPlexSans.ttf");
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
-const INK: Color32 = Color32::from_rgb(20, 26, 22);
-const INK_DEEP: Color32 = Color32::from_rgb(15, 20, 17);
-const PANEL: Color32 = Color32::from_rgb(26, 33, 27);
-const PANEL_RAISED: Color32 = Color32::from_rgb(35, 43, 36);
-const LINE: Color32 = Color32::from_rgb(55, 66, 58);
-const TEXT: Color32 = Color32::from_rgb(236, 233, 220);
-const MUTED: Color32 = Color32::from_rgb(163, 170, 159);
-const FAINT: Color32 = Color32::from_rgb(111, 120, 111);
-const AMBER: Color32 = Color32::from_rgb(217, 155, 71);
-const AMBER_HOT: Color32 = Color32::from_rgb(239, 185, 101);
-const SAGE: Color32 = Color32::from_rgb(145, 173, 117);
-const DANGER: Color32 = Color32::from_rgb(217, 111, 88);
+const SERVER_URL: &str = "http://127.0.0.1:8787/";
+const INK: Color32 = Color32::from_rgb(22, 23, 23);
+const INK_DEEP: Color32 = Color32::from_rgb(15, 16, 16);
+const PANEL: Color32 = Color32::from_rgb(31, 33, 33);
+const PANEL_RAISED: Color32 = Color32::from_rgb(42, 45, 45);
+const LINE: Color32 = Color32::from_rgb(68, 72, 70);
+const TEXT: Color32 = Color32::from_rgb(235, 229, 214);
+const MUTED: Color32 = Color32::from_rgb(166, 163, 153);
+const FAINT: Color32 = Color32::from_rgb(116, 116, 110);
+const AMBER: Color32 = Color32::from_rgb(211, 116, 66);
+const AMBER_HOT: Color32 = Color32::from_rgb(238, 147, 91);
+const SAGE: Color32 = Color32::from_rgb(146, 180, 133);
+const DANGER: Color32 = Color32::from_rgb(216, 102, 86);
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -63,6 +65,7 @@ enum WorkerMessage {
 enum Screen {
     Ready,
     About,
+    Settings,
     Working { progress: f32, message: String },
     Complete,
     Removing,
@@ -73,6 +76,7 @@ enum Screen {
 struct SetupApp {
     game_dir: String,
     running: bool,
+    server_online: bool,
     installed: Option<InstallRecord>,
     screen: Screen,
     confirm_remove: bool,
@@ -90,8 +94,11 @@ impl SetupApp {
         Self {
             game_dir,
             running: dirt_town_running(),
+            server_online: local_server_online(),
             installed,
-            screen: if std::env::args().any(|argument| argument == "--about") {
+            screen: if std::env::args().any(|argument| argument == "--settings") {
+                Screen::Settings
+            } else if std::env::args().any(|argument| argument == "--about") {
                 Screen::About
             } else {
                 Screen::Ready
@@ -184,29 +191,31 @@ impl SetupApp {
         });
     }
 
-    fn draw_header(&self, context: &egui::Context) {
+    fn draw_header(&mut self, context: &egui::Context) {
+        let mut target: Option<Screen> = None;
+        let working = matches!(self.screen, Screen::Working { .. } | Screen::Removing);
         egui::TopBottomPanel::top("header")
-            .exact_height(72.0)
+            .exact_height(78.0)
             .frame(
                 Frame::NONE
                     .fill(INK_DEEP)
-                    .inner_margin(Margin::symmetric(24, 13))
-                    .stroke(Stroke::new(1.0_f32, Color32::from_rgb(47, 55, 46))),
+                    .inner_margin(Margin::symmetric(26, 15))
+                    .stroke(Stroke::new(1.0_f32, Color32::from_rgb(52, 55, 53))),
             )
             .show(context, |ui| {
                 ui.horizontal_centered(|ui| {
                     let (mark_rect, _) = ui.allocate_exact_size(Vec2::splat(42.0), egui::Sense::hover());
-                    ui.painter().rect_filled(mark_rect, 8.0, PANEL_RAISED);
+                    ui.painter().rect_filled(mark_rect, 10.0, PANEL_RAISED);
                     ui.painter().rect_stroke(
                         mark_rect,
-                        8.0,
-                        Stroke::new(1.0_f32, Color32::from_rgb(69, 83, 72)),
+                        10.0,
+                        Stroke::new(1.0_f32, Color32::from_rgb(78, 82, 79)),
                         egui::StrokeKind::Inside,
                     );
                     ui.painter().circle_stroke(
                         mark_rect.center() + Vec2::new(10.0, 8.0),
                         14.0,
-                        Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(145, 173, 117, 80)),
+                        Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(211, 116, 66, 90)),
                     );
                     ui.painter().text(
                         mark_rect.center(),
@@ -219,72 +228,36 @@ impl SetupApp {
                     ui.vertical(|ui| {
                         ui.add_space(1.0);
                         ui.label(display("DirtMap", 25.0, TEXT));
-                        ui.label(body("Launcher / Live site map", 10.0, FAINT));
+                        ui.label(body("Launcher for Dirt Town", 10.0, FAINT));
                     });
+                    ui.add_space(42.0);
+                    let home_active = matches!(
+                        self.screen,
+                        Screen::Ready | Screen::Complete | Screen::Working { .. }
+                    );
+                    if nav_button(ui, "Home", home_active).clicked() && !working {
+                        target = Some(Screen::Ready);
+                    }
+                    if nav_button(ui, "About", matches!(self.screen, Screen::About)).clicked()
+                        && !working
+                    {
+                        target = Some(Screen::About);
+                    }
+                    if nav_button(ui, "Settings", matches!(self.screen, Screen::Settings)).clicked()
+                        && !working
+                    {
+                        target = Some(Screen::Settings);
+                    }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         ui.label(body(format!("Windows  ·  v{APP_VERSION}"), 11.0, MUTED));
+                        ui.add_space(13.0);
+                        server_pill(ui, self.server_online);
                     });
                 });
             });
-    }
-
-    fn draw_rail(&self, context: &egui::Context) {
-        egui::SidePanel::left("rail")
-            .exact_width(252.0)
-            .resizable(false)
-            .frame(
-                Frame::NONE
-                    .fill(PANEL)
-                    .inner_margin(Margin::symmetric(24, 28))
-                    .stroke(Stroke::new(1.0_f32, Color32::from_rgb(54, 63, 52))),
-            )
-            .show(context, |ui| {
-                ui.label(display("ONE CLEAN INSTALL", 12.0, AMBER));
-                ui.add_space(9.0);
-                ui.label(display("Your browser map\nopens with the game.", 31.0, TEXT));
-                ui.add_space(12.0);
-                ui.label(body(
-                    "No server command. No shortcut to remember. Start Dirt Town and the local map comes up automatically.",
-                    12.0,
-                    MUTED,
-                ));
-                ui.add_space(32.0);
-
-                let game_found = self.game_path().is_some();
-                let installed = self.installed.is_some();
-                rail_step(ui, 1, game_found, false, "Find Dirt Town");
-                rail_step(
-                    ui,
-                    2,
-                    installed || matches!(self.screen, Screen::Complete),
-                    matches!(self.screen, Screen::Working { .. }),
-                    "Install the bridge",
-                );
-                rail_step(
-                    ui,
-                    3,
-                    matches!(self.screen, Screen::Complete),
-                    false,
-                    "Start Dirt Town",
-                );
-
-                ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
-                    Frame::NONE
-                        .fill(Color32::from_rgb(26, 31, 26))
-                        .corner_radius(CornerRadius::same(3))
-                        .inner_margin(Margin::same(12))
-                        .stroke(Stroke::new(1.0_f32, LINE))
-                        .show(ui, |ui| {
-                            ui.label(display("SAFE TO INSTALL", 11.0, SAGE));
-                            ui.add_space(3.0);
-                            ui.label(body(
-                                "Dirt Map does not edit dirttown.exe or data.pack. Your previous loader DLL is backed up.",
-                                10.5,
-                                MUTED,
-                            ));
-                        });
-                });
-            });
+        if let Some(target) = target {
+            self.screen = target;
+        }
     }
 
     fn draw_main(&mut self, context: &egui::Context) {
@@ -298,6 +271,7 @@ impl SetupApp {
                             .auto_shrink([false, false])
                             .show(ui, |ui| self.draw_about(ui));
                     }
+                    Screen::Settings => self.draw_settings(ui),
                     Screen::Working { progress, message } => {
                         self.draw_working(ui, *progress, message)
                     }
@@ -313,7 +287,7 @@ impl SetupApp {
         let found = self.game_path().is_some();
         ui.label(display(
             if found {
-                "Dirt Town is ready."
+                "DirtMap Launcher"
             } else {
                 "Choose your Dirt Town folder."
             },
@@ -322,7 +296,7 @@ impl SetupApp {
         ));
         ui.add_space(6.0);
         ui.label(body(
-            "Setup finds the Steam library, places the verified Mod Loader beside the game, and installs the self-contained Dirt Map bridge.",
+            "Launch the local site map, update the installed bridge, or check the server address from Settings.",
             12.5,
             MUTED,
         ));
@@ -370,7 +344,7 @@ impl SetupApp {
             ui.add_space(13.0);
             warning_box(
                 ui,
-                "Dirt Town is running. Close and save the game, then install. Setup will not touch a running site.",
+                "Dirt Town is running. The local map can be opened now. Close and save the game before updating installed files.",
             );
         }
 
@@ -388,30 +362,55 @@ impl SetupApp {
                     });
                     ui.add_space(3.0);
                     ui.label(body(
-                        "Starting Dirt Town will open the map automatically. Running setup again updates the installed files.",
+                        "Starting Dirt Town opens the local map automatically. Use Update installed files after a launcher release.",
                         11.0,
                         MUTED,
                     ));
                 });
         }
 
-        ui.add_space(24.0);
-        let install_label = if self.installed.is_some() {
-            "Update Dirt Map"
-        } else {
-            "Install Dirt Map"
-        };
+        ui.add_space(21.0);
         let enabled = found && !self.running;
-        let install = ui.add_enabled(
-            enabled,
-            egui::Button::new(display(install_label, 17.0, INK))
-                .fill(AMBER)
-                .stroke(Stroke::new(1.0_f32, AMBER_HOT))
-                .corner_radius(CornerRadius::same(3))
-                .min_size(Vec2::new(210.0, 46.0)),
-        );
-        if install.clicked() {
-            self.begin_install(context.clone());
+        if self.installed.is_some() {
+            ui.horizontal(|ui| {
+                if ui
+                    .add(
+                        egui::Button::new(display("Open local map", 17.0, INK))
+                            .fill(AMBER)
+                            .stroke(Stroke::new(1.0_f32, AMBER_HOT))
+                            .corner_radius(CornerRadius::same(4))
+                            .min_size(Vec2::new(176.0, 46.0)),
+                    )
+                    .clicked()
+                {
+                    if webbrowser::open(SERVER_URL).is_err() {
+                        self.screen = Screen::Error(
+                            "Windows could not open the default browser.".to_string(),
+                        );
+                    }
+                }
+                if ui
+                    .add_enabled(
+                        enabled,
+                        secondary_button("Update installed files", [178.0, 46.0]),
+                    )
+                    .clicked()
+                {
+                    self.begin_install(context.clone());
+                }
+            });
+        } else {
+            let install = ui.add_enabled(
+                enabled,
+                egui::Button::new(display("Install DirtMap", 17.0, INK))
+                    .fill(AMBER)
+                    .stroke(Stroke::new(1.0_f32, AMBER_HOT))
+                    .corner_radius(CornerRadius::same(4))
+                    .min_size(Vec2::new(210.0, 46.0)),
+            );
+            if install.clicked() {
+                self.begin_install(context.clone());
+            }
         }
 
         if self.installed.is_some() {
@@ -454,13 +453,6 @@ impl SetupApp {
             }
         }
 
-        ui.add_space(18.0);
-        if ui
-            .add(secondary_button("About Dirt Map", [148.0, 36.0]))
-            .clicked()
-        {
-            self.screen = Screen::About;
-        }
     }
 
     fn draw_about(&mut self, ui: &mut egui::Ui) {
@@ -539,11 +531,142 @@ impl SetupApp {
         });
     }
 
+    fn draw_settings(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.vertical(|ui| {
+                ui.label(display("Settings & local server", 35.0, TEXT));
+                ui.add_space(4.0);
+                ui.label(body(
+                    "The map is served only on this PC while Dirt Town is running.",
+                    12.0,
+                    MUTED,
+                ));
+            });
+            ui.with_layout(Layout::right_to_left(Align::TOP), |ui| {
+                if ui
+                    .add(secondary_button("Back to home", [124.0, 34.0]))
+                    .clicked()
+                {
+                    self.screen = Screen::Ready;
+                }
+            });
+        });
+        ui.add_space(22.0);
+
+        Frame::NONE
+            .fill(PANEL)
+            .corner_radius(CornerRadius::same(5))
+            .stroke(Stroke::new(1.0_f32, LINE))
+            .inner_margin(Margin::same(18))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.vertical(|ui| {
+                        ui.label(display("LOCAL MAP ADDRESS", 11.0, AMBER_HOT));
+                        ui.add_space(5.0);
+                        ui.add(
+                            egui::Label::new(
+                                display(SERVER_URL, 25.0, TEXT)
+                                    .family(FontFamily::Proportional),
+                            )
+                            .selectable(true),
+                        );
+                    });
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if ui
+                            .add(
+                                egui::Button::new(display("Open local map", 15.0, INK))
+                                    .fill(AMBER)
+                                    .stroke(Stroke::new(1.0_f32, AMBER_HOT))
+                                    .corner_radius(CornerRadius::same(4))
+                                    .min_size(Vec2::new(148.0, 42.0)),
+                            )
+                            .clicked()
+                        {
+                            if webbrowser::open(SERVER_URL).is_err() {
+                                self.screen = Screen::Error(
+                                    "Windows could not open the default browser.".to_string(),
+                                );
+                            }
+                        }
+                    });
+                });
+                ui.add_space(12.0);
+                server_pill(ui, self.server_online);
+                ui.add_space(8.0);
+                ui.label(body(
+                    if self.server_online {
+                        "The local server is responding now. Open the link here if Dirt Town did not bring the browser forward."
+                    } else {
+                        "The local server is offline. Start Dirt Town normally, wait a moment, then open this address."
+                    },
+                    11.0,
+                    MUTED,
+                ));
+            });
+
+        ui.add_space(17.0);
+        ui.columns(2, |columns| {
+            Frame::NONE
+                .fill(PANEL)
+                .corner_radius(CornerRadius::same(4))
+                .stroke(Stroke::new(1.0_f32, LINE))
+                .inner_margin(Margin::same(16))
+                .show(&mut columns[0], |ui| {
+                    ui.label(display("INSTALLATION", 12.0, AMBER_HOT));
+                    ui.add_space(9.0);
+                    settings_line(
+                        ui,
+                        "Dirt Town",
+                        self.game_path()
+                            .map(|path| path.to_string_lossy().to_string())
+                            .unwrap_or_else(|| "Not found".to_string()),
+                    );
+                    settings_line(
+                        ui,
+                        "Installed launcher record",
+                        self.installed
+                            .as_ref()
+                            .map(|record| format!("v{}", record.version))
+                            .unwrap_or_else(|| "Not installed".to_string()),
+                    );
+                    settings_line(
+                        ui,
+                        "Safety",
+                        "Never edits dirttown.exe or data.pack".to_string(),
+                    );
+                });
+            Frame::NONE
+                .fill(PANEL)
+                .corner_radius(CornerRadius::same(4))
+                .stroke(Stroke::new(1.0_f32, LINE))
+                .inner_margin(Margin::same(16))
+                .show(&mut columns[1], |ui| {
+                    ui.label(display("UPDATES & PRIVACY", 12.0, AMBER_HOT));
+                    ui.add_space(9.0);
+                    settings_line(
+                        ui,
+                        "Automatic updates",
+                        "Checked at game start; new bridge loads next launch".to_string(),
+                    );
+                    settings_line(
+                        ui,
+                        "Local data",
+                        "%LOCALAPPDATA%\\DirtMap".to_string(),
+                    );
+                    settings_line(
+                        ui,
+                        "Network",
+                        "No account and no cloud telemetry".to_string(),
+                    );
+                });
+        });
+    }
+
     fn draw_working(&self, ui: &mut egui::Ui, progress: f32, message: &str) {
         ui.label(display("Installing Dirt Map", 37.0, TEXT));
         ui.add_space(8.0);
         ui.label(body(
-            "Keep this window open. Setup is placing the loader, bridge, browser application, and portable host.",
+            "Keep this window open. The launcher is installing the loader, bridge, browser application, and portable host.",
             12.5,
             MUTED,
         ));
@@ -658,7 +781,7 @@ impl SetupApp {
     }
 
     fn draw_error(&mut self, ui: &mut egui::Ui, error: String) {
-        ui.label(display("Setup could not finish.", 37.0, Color32::from_rgb(242, 149, 126)));
+        ui.label(display("The launcher could not finish.", 37.0, Color32::from_rgb(242, 149, 126)));
         ui.add_space(8.0);
         ui.label(body(
             "No game executables were changed. Read the detail below, correct it, then try again.",
@@ -692,11 +815,11 @@ impl eframe::App for SetupApp {
     fn update(&mut self, context: &egui::Context, _frame: &mut eframe::Frame) {
         if self.last_process_check.elapsed() > Duration::from_millis(900) {
             self.running = dirt_town_running();
+            self.server_online = local_server_online();
             self.last_process_check = Instant::now();
         }
         self.poll_worker();
         self.draw_header(context);
-        self.draw_rail(context);
         self.draw_main(context);
     }
 }
@@ -777,39 +900,57 @@ fn secondary_button(label: &str, size: [f32; 2]) -> egui::Button<'_> {
         .min_size(Vec2::new(size[0], size[1]))
 }
 
-fn rail_step(
-    ui: &mut egui::Ui,
-    number: usize,
-    complete: bool,
-    active: bool,
-    label: &str,
-) {
-    ui.horizontal(|ui| {
-        let (rect, _) = ui.allocate_exact_size(Vec2::splat(28.0), egui::Sense::hover());
-        let fill = if complete {
-            SAGE
-        } else if active {
-            AMBER
+fn nav_button(ui: &mut egui::Ui, label: &str, active: bool) -> egui::Response {
+    ui.add(
+        egui::Button::new(body(label, 11.5, if active { TEXT } else { MUTED }))
+            .fill(if active { PANEL_RAISED } else { Color32::TRANSPARENT })
+            .stroke(Stroke::new(
+                1.0_f32,
+                if active { LINE } else { Color32::TRANSPARENT },
+            ))
+            .corner_radius(CornerRadius::same(4))
+            .min_size(Vec2::new(70.0, 32.0)),
+    )
+}
+
+fn server_pill(ui: &mut egui::Ui, online: bool) {
+    Frame::NONE
+        .fill(if online {
+            Color32::from_rgb(37, 47, 38)
         } else {
-            Color32::from_rgb(45, 52, 43)
-        };
-        let number_text = number.to_string();
-        ui.painter().circle_filled(rect.center(), 13.0, fill);
-        ui.painter().text(
-            rect.center(),
-            Align2::CENTER_CENTER,
-            if complete { "✓" } else { number_text.as_str() },
-            FontId::new(12.0, FontFamily::Proportional),
-            if complete || active { INK } else { MUTED },
-        );
-        ui.add_space(4.0);
-        ui.label(body(
-            label,
-            11.5,
-            if complete || active { TEXT } else { FAINT },
-        ));
-    });
-    ui.add_space(10.0);
+            Color32::from_rgb(47, 39, 36)
+        })
+        .corner_radius(CornerRadius::same(10))
+        .stroke(Stroke::new(
+            1.0_f32,
+            if online {
+                Color32::from_rgb(75, 101, 77)
+            } else {
+                Color32::from_rgb(98, 72, 64)
+            },
+        ))
+        .inner_margin(Margin::symmetric(10, 5))
+        .show(ui, |ui| {
+            ui.label(body(
+                if online {
+                    "●  Local server online"
+                } else {
+                    "○  Local server offline"
+                },
+                10.5,
+                if online { SAGE } else { MUTED },
+            ));
+        });
+}
+
+fn settings_line(ui: &mut egui::Ui, label: &str, value: String) {
+    ui.label(body(label, 9.5, FAINT));
+    ui.add(
+        egui::Label::new(body(value, 11.0, TEXT))
+            .selectable(true)
+            .wrap(),
+    );
+    ui.add_space(9.0);
 }
 
 fn checklist(ui: &mut egui::Ui, text: &str) {
@@ -909,6 +1050,11 @@ fn dirt_town_running() -> bool {
         })
 }
 
+fn local_server_online() -> bool {
+    let address = SocketAddr::from(([127, 0, 0, 1], 8787));
+    TcpStream::connect_timeout(&address, Duration::from_millis(140)).is_ok()
+}
+
 fn install_record(game: &Path) -> Result<InstallRecord, String> {
     let path = game.join("DirtMapInstall").join("install.json");
     let text = fs::read_to_string(&path)
@@ -932,7 +1078,7 @@ fn install_payload(
     let install_dir = game.join("DirtMapInstall");
     let mods_dir = game.join("mods");
     let mod_target = mods_dir.join("dirt_map_bridge");
-    let install_exe = install_dir.join("DirtMap-Setup.exe");
+    let install_exe = install_dir.join("DirtMap-Launcher.exe");
     let old_record = install_record(game).ok();
     fs::create_dir_all(&install_dir)
         .map_err(|error| format!("Could not create {}: {error}", install_dir.display()))?;
@@ -1004,11 +1150,15 @@ fn install_payload(
     }
     let loader_hash = file_sha256(&loader_target)?;
     let current_exe = std::env::current_exe()
-        .map_err(|error| format!("Could not locate the setup executable: {error}"))?;
+        .map_err(|error| format!("Could not locate the launcher executable: {error}"))?;
     if !same_path(&current_exe, &install_exe) {
-        progress(sender, context, 0.93, "Copying the updater into Dirt Town");
+        progress(sender, context, 0.93, "Copying the launcher into Dirt Town");
         fs::copy(&current_exe, &install_exe)
-            .map_err(|error| format!("Could not copy setup into DirtMapInstall: {error}"))?;
+            .map_err(|error| format!("Could not copy launcher into DirtMapInstall: {error}"))?;
+    }
+    let legacy_launcher = install_dir.join("DirtMap-Setup.exe");
+    if legacy_launcher.is_file() {
+        let _ = fs::remove_file(legacy_launcher);
     }
 
     let record = InstallRecord {
@@ -1327,7 +1477,7 @@ mod tests {
     #[test]
     fn installs_and_removes_the_embedded_payload_in_a_fake_game_folder() {
         let root = std::env::temp_dir().join(format!(
-            "dirt-map-setup-test-{}-{}",
+            "dirt-map-launcher-test-{}-{}",
             std::process::id(),
             unix_timestamp()
         ));
@@ -1347,7 +1497,7 @@ mod tests {
             .join("mods/dirt_map_bridge/docs/seed/dirt_map_bridge.dll")
             .is_file());
         assert!(root.join("mods/dirt_map_bridge/docs/runtime/node.exe").is_file());
-        assert!(root.join("DirtMapInstall/DirtMap-Setup.exe").is_file());
+        assert!(root.join("DirtMapInstall/DirtMap-Launcher.exe").is_file());
         assert_eq!(record.version, APP_VERSION);
         assert!(receiver.try_iter().any(|message| {
             matches!(message, WorkerMessage::Progress(progress, _) if progress >= 1.0)

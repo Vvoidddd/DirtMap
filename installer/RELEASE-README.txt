@@ -1,6 +1,6 @@
-DIRT MAP — SELF-INSTALLING GITHUB RELEASE
+DIRTMAP LAUNCHER — GITHUB RELEASE
 
-1. Extract DirtMap-Setup.zip to any folder.
+1. Extract DirtMap-Launcher-Bundle.zip to any folder.
 2. Close Dirt Town.
 3. Double-click Install.cmd.
 4. Approve the Windows administrator prompt.

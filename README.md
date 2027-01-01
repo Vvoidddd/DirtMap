@@ -1,7 +1,7 @@
 # DirtMap
 
 [DirtMap website](https://vvoidddd.github.io/DirtMap/) ·
-[Latest installer](https://github.com/Vvoidddd/DirtMap/releases/latest/download/DirtMap-Setup.exe) ·
+[Latest launcher](https://github.com/Vvoidddd/DirtMap/releases/latest/download/DirtMap-Launcher.exe) ·
 [All releases](https://github.com/Vvoidddd/DirtMap/releases)
 
 ![DirtMap showing the crew, mission areas, terrain, and planning tools](site/assets/map-preview.png)
@@ -18,7 +18,7 @@ opens the local map automatically. DirtMap runs on your machine at
 
 ## Install
 
-1. Download `DirtMap-Setup.exe`.
+1. Download `DirtMap-Launcher.exe`.
 2. Run the launcher and approve Windows administrator permission.
 3. Let it find Dirt Town through Steam and choose **Install DirtMap**.
 4. Start Dirt Town normally.
@@ -115,7 +115,7 @@ Build the self-installing GitHub release:
 npm run package:exe
 ```
 
-The output is the single file `release/DirtMap-Setup.exe`.
+The output is the single file `release/DirtMap-Launcher.exe`.
 
 The older script/zip builders remain available for development:
 

@@ -1148,7 +1148,7 @@ fn sample_json(
         .collect::<Vec<_>>()
         .join(",");
     format!(
-        "{{\"session\":{{\"id\":\"dirt-town-{:x}\",\"mapName\":\"Dirt Town live map\",\"gameBuild\":0,\"modVersion\":\"0.6.2\"}},\"players\":[{{\"id\":\"local-player\",\"name\":\"You\",\"x\":{map_x},\"z\":{map_z},\"heading\":{:.1},\"isSelf\":true}}],\"jobs\":[{}],\"terrain\":{{\"originX\":0,\"originZ\":0,\"cellSize\":{:.0},\"width\":128,\"height\":128,\"revision\":{},\"samples\":[{}],\"changes\":[{}]}}{machine}}}",
+        "{{\"session\":{{\"id\":\"dirt-town-{:x}\",\"mapName\":\"Dirt Town live map\",\"gameBuild\":0,\"modVersion\":\"0.6.3\"}},\"players\":[{{\"id\":\"local-player\",\"name\":\"You\",\"x\":{map_x},\"z\":{map_z},\"heading\":{:.1},\"isSelf\":true}}],\"jobs\":[{}],\"terrain\":{{\"originX\":0,\"originZ\":0,\"cellSize\":{:.0},\"width\":128,\"height\":128,\"revision\":{},\"samples\":[{}],\"changes\":[{}]}}{machine}}}",
         sample.site,
         sample.heading,
         jobs,

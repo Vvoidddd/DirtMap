@@ -9,9 +9,9 @@ $modStage = Join-Path $projectRoot "release\dirt_map_bridge\mods\dirt_map_bridge
 $cacheDir = Join-Path $projectRoot ".cache\loader-$LoaderVersion"
 $loaderZip = Join-Path $cacheDir "DirtTownModLoader_$LoaderVersion.zip"
 $loaderExtract = Join-Path $cacheDir "extracted"
-$releaseRoot = Join-Path $projectRoot "release\DirtMap-Setup"
+$releaseRoot = Join-Path $projectRoot "release\DirtMap-Launcher-Bundle"
 $payloadMod = Join-Path $releaseRoot "payload\mods\dirt_map_bridge"
-$archive = Join-Path $projectRoot "release\DirtMap-Setup.zip"
+$archive = Join-Path $projectRoot "release\DirtMap-Launcher-Bundle.zip"
 
 if (-not (Test-Path -LiteralPath (Join-Path $modStage "mod.toml") -PathType Leaf)) {
     throw "Run npm run stage:mod before packaging the release."

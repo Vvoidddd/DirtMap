@@ -42,7 +42,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: DirtMap-Windows
-          path: release/DirtMap-Setup.exe
+          path: release/DirtMap-Launcher.exe
           if-no-files-found: error
 
       - name: Publish tagged GitHub release
@@ -52,6 +52,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" \
-            release/DirtMap-Setup.exe \
+            release/DirtMap-Launcher.exe \
             --generate-notes \
             --title "Dirt Map $GITHUB_REF_NAME"

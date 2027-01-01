@@ -636,8 +636,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "dirt-map-setup"
-version = "0.6.2"
+name = "dirt-map-launcher"
+version = "0.6.3"
 dependencies = [
  "eframe",
  "embed-resource",
@@ -645,6 +645,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "webbrowser",
  "winreg 0.55.0",
  "zip",
 ]

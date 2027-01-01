@@ -15,9 +15,9 @@ const source = resolve(
   "dirt_map_setup",
   "target",
   "release",
-  "dirt-map-setup.exe",
+  "dirt-map-launcher.exe",
 );
-const destination = resolve(root, "release", "DirtMap-Setup.exe");
+const destination = resolve(root, "release", "DirtMap-Launcher.exe");
 const payload = resolve(root, "native", "dirt_map_setup", "payload.zip");
 
 if (!existsSync(source)) {

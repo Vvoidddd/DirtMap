@@ -253,7 +253,7 @@ fn latest_release() -> Result<(String, String), String> {
         .and_then(Value::as_array)
         .and_then(|assets| {
             assets.iter().find_map(|asset| {
-                (asset.get("name").and_then(Value::as_str) == Some("DirtMap-Setup.exe"))
+                (asset.get("name").and_then(Value::as_str) == Some("DirtMap-Launcher.exe"))
                     .then(|| {
                         asset
                             .get("browser_download_url")
@@ -263,7 +263,7 @@ fn latest_release() -> Result<(String, String), String> {
                     .flatten()
             })
         })
-        .ok_or_else(|| "DirtMap-Setup.exe asset is missing".to_string())?;
+        .ok_or_else(|| "DirtMap-Launcher.exe asset is missing".to_string())?;
     Ok((tag, url))
 }
 
