@@ -1,4 +1,4 @@
 name = "Dirt Map Live"
-version = "0.6.0"
+version = "0.6.1"
 loader = "4.1"
 events = ["tick"]

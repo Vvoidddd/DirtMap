@@ -191,7 +191,7 @@ impl SetupApp {
                 Frame::NONE
                     .fill(INK_DEEP)
                     .inner_margin(Margin::symmetric(24, 13))
-                    .stroke(Stroke::new(1.0, Color32::from_rgb(47, 55, 46))),
+                    .stroke(Stroke::new(1.0_f32, Color32::from_rgb(47, 55, 46))),
             )
             .show(context, |ui| {
                 ui.horizontal_centered(|ui| {
@@ -200,13 +200,13 @@ impl SetupApp {
                     ui.painter().rect_stroke(
                         mark_rect,
                         8.0,
-                        Stroke::new(1.0, Color32::from_rgb(69, 83, 72)),
+                        Stroke::new(1.0_f32, Color32::from_rgb(69, 83, 72)),
                         egui::StrokeKind::Inside,
                     );
                     ui.painter().circle_stroke(
                         mark_rect.center() + Vec2::new(10.0, 8.0),
                         14.0,
-                        Stroke::new(1.0, Color32::from_rgba_unmultiplied(145, 173, 117, 80)),
+                        Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(145, 173, 117, 80)),
                     );
                     ui.painter().text(
                         mark_rect.center(),
@@ -236,7 +236,7 @@ impl SetupApp {
                 Frame::NONE
                     .fill(PANEL)
                     .inner_margin(Margin::symmetric(24, 28))
-                    .stroke(Stroke::new(1.0, Color32::from_rgb(54, 63, 52))),
+                    .stroke(Stroke::new(1.0_f32, Color32::from_rgb(54, 63, 52))),
             )
             .show(context, |ui| {
                 ui.label(display("ONE CLEAN INSTALL", 12.0, AMBER));
@@ -273,7 +273,7 @@ impl SetupApp {
                         .fill(Color32::from_rgb(26, 31, 26))
                         .corner_radius(CornerRadius::same(3))
                         .inner_margin(Margin::same(12))
-                        .stroke(Stroke::new(1.0, LINE))
+                        .stroke(Stroke::new(1.0_f32, LINE))
                         .show(ui, |ui| {
                             ui.label(display("SAFE TO INSTALL", 11.0, SAGE));
                             ui.add_space(3.0);
@@ -331,7 +331,7 @@ impl SetupApp {
         Frame::NONE
             .fill(PANEL)
             .corner_radius(CornerRadius::same(4))
-            .stroke(Stroke::new(1.0, LINE))
+            .stroke(Stroke::new(1.0_f32, LINE))
             .inner_margin(Margin::same(15))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
@@ -379,7 +379,7 @@ impl SetupApp {
             Frame::NONE
                 .fill(Color32::from_rgb(34, 43, 31))
                 .corner_radius(CornerRadius::same(3))
-                .stroke(Stroke::new(1.0, Color32::from_rgb(76, 99, 64)))
+                .stroke(Stroke::new(1.0_f32, Color32::from_rgb(76, 99, 64)))
                 .inner_margin(Margin::same(13))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
@@ -406,7 +406,7 @@ impl SetupApp {
             enabled,
             egui::Button::new(display(install_label, 17.0, INK))
                 .fill(AMBER)
-                .stroke(Stroke::new(1.0, AMBER_HOT))
+                .stroke(Stroke::new(1.0_f32, AMBER_HOT))
                 .corner_radius(CornerRadius::same(3))
                 .min_size(Vec2::new(210.0, 46.0)),
         );
@@ -432,7 +432,7 @@ impl SetupApp {
                     if ui
                         .add(egui::Button::new(body("Confirm removal", 11.5, TEXT))
                             .fill(Color32::from_rgb(92, 43, 35))
-                            .stroke(Stroke::new(1.0, DANGER))
+                            .stroke(Stroke::new(1.0_f32, DANGER))
                             .corner_radius(CornerRadius::same(3))
                             .min_size(Vec2::new(132.0, 34.0)))
                         .clicked()
@@ -444,7 +444,7 @@ impl SetupApp {
                 .add(
                     egui::Button::new(body("Remove Dirt Map", 11.0, Color32::from_rgb(194, 161, 150)))
                         .fill(Color32::TRANSPARENT)
-                        .stroke(Stroke::new(1.0, Color32::from_rgb(76, 65, 58)))
+                        .stroke(Stroke::new(1.0_f32, Color32::from_rgb(76, 65, 58)))
                         .corner_radius(CornerRadius::same(3))
                         .min_size(Vec2::new(132.0, 34.0)),
                 )
@@ -488,7 +488,7 @@ impl SetupApp {
         Frame::NONE
             .fill(Color32::from_rgb(57, 45, 24))
             .corner_radius(CornerRadius::same(4))
-            .stroke(Stroke::new(1.0, Color32::from_rgb(119, 88, 36)))
+            .stroke(Stroke::new(1.0_f32, Color32::from_rgb(119, 88, 36)))
             .inner_margin(Margin::same(16))
             .show(ui, |ui| {
                 ui.label(display("WHY I MADE DIRT MAP", 11.0, AMBER_HOT));
@@ -507,7 +507,7 @@ impl SetupApp {
             Frame::NONE
                 .fill(PANEL)
                 .corner_radius(CornerRadius::same(4))
-                .stroke(Stroke::new(1.0, LINE))
+                .stroke(Stroke::new(1.0_f32, LINE))
                 .inner_margin(Margin::same(15))
                 .show(&mut columns[0], |ui| {
                     ui.label(display("Vvoidddd", 27.0, TEXT));
@@ -527,7 +527,7 @@ impl SetupApp {
             Frame::NONE
                 .fill(PANEL)
                 .corner_radius(CornerRadius::same(4))
-                .stroke(Stroke::new(1.0, LINE))
+                .stroke(Stroke::new(1.0_f32, LINE))
                 .inner_margin(Margin::same(15))
                 .show(&mut columns[1], |ui| {
                     credit_line(ui, "Dirt Town Mod Loader", "veilednet · Plugin SDK and runtime foundation");
@@ -551,7 +551,7 @@ impl SetupApp {
         Frame::NONE
             .fill(PANEL)
             .corner_radius(CornerRadius::same(4))
-            .stroke(Stroke::new(1.0, LINE))
+            .stroke(Stroke::new(1.0_f32, LINE))
             .inner_margin(Margin::same(18))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
@@ -585,7 +585,7 @@ impl SetupApp {
         Frame::NONE
             .fill(Color32::from_rgb(34, 43, 31))
             .corner_radius(CornerRadius::same(4))
-            .stroke(Stroke::new(1.0, Color32::from_rgb(76, 99, 64)))
+            .stroke(Stroke::new(1.0_f32, Color32::from_rgb(76, 99, 64)))
             .inner_margin(Margin::same(19))
             .show(ui, |ui| {
                 ui.label(display("INSTALL COMPLETE", 13.0, SAGE));
@@ -614,7 +614,7 @@ impl SetupApp {
                     .add(
                         egui::Button::new(display("Close launcher", 16.0, INK))
                     .fill(AMBER)
-                    .stroke(Stroke::new(1.0, AMBER_HOT))
+                    .stroke(Stroke::new(1.0_f32, AMBER_HOT))
                     .corner_radius(CornerRadius::same(3))
                     .min_size(Vec2::new(164.0, 43.0)),
             )
@@ -669,7 +669,7 @@ impl SetupApp {
         Frame::NONE
             .fill(Color32::from_rgb(52, 31, 26))
             .corner_radius(CornerRadius::same(4))
-            .stroke(Stroke::new(1.0, DANGER))
+            .stroke(Stroke::new(1.0_f32, DANGER))
             .inner_margin(Margin::same(16))
             .show(ui, |ui| {
                 ui.label(body(error, 12.0, Color32::from_rgb(255, 214, 202)));
@@ -741,18 +741,18 @@ fn configure_style(context: &egui::Context) {
     let mut visuals = egui::Visuals::dark();
     visuals.panel_fill = INK;
     visuals.window_fill = INK;
-    visuals.window_stroke = Stroke::new(1.0, LINE);
+    visuals.window_stroke = Stroke::new(1.0_f32, LINE);
     visuals.selection.bg_fill = Color32::from_rgb(90, 65, 28);
-    visuals.selection.stroke = Stroke::new(1.0, AMBER);
+    visuals.selection.stroke = Stroke::new(1.0_f32, AMBER);
     visuals.widgets.inactive.bg_fill = PANEL_RAISED;
     visuals.widgets.inactive.weak_bg_fill = PANEL_RAISED;
-    visuals.widgets.inactive.bg_stroke = Stroke::new(1.0, LINE);
-    visuals.widgets.inactive.fg_stroke = Stroke::new(1.0, TEXT);
+    visuals.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, LINE);
+    visuals.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, TEXT);
     visuals.widgets.hovered.bg_fill = Color32::from_rgb(51, 59, 48);
-    visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, AMBER);
-    visuals.widgets.hovered.fg_stroke = Stroke::new(1.0, TEXT);
+    visuals.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, AMBER);
+    visuals.widgets.hovered.fg_stroke = Stroke::new(1.0_f32, TEXT);
     visuals.widgets.active.bg_fill = Color32::from_rgb(65, 72, 57);
-    visuals.widgets.active.bg_stroke = Stroke::new(1.0, AMBER_HOT);
+    visuals.widgets.active.bg_stroke = Stroke::new(1.0_f32, AMBER_HOT);
     visuals.widgets.open.bg_fill = PANEL_RAISED;
     visuals.extreme_bg_color = Color32::from_rgb(24, 29, 24);
     visuals.faint_bg_color = PANEL;
@@ -772,7 +772,7 @@ fn configure_style(context: &egui::Context) {
 fn secondary_button(label: &str, size: [f32; 2]) -> egui::Button<'_> {
     egui::Button::new(body(label, 11.5, TEXT))
         .fill(PANEL_RAISED)
-        .stroke(Stroke::new(1.0, LINE))
+        .stroke(Stroke::new(1.0_f32, LINE))
         .corner_radius(CornerRadius::same(3))
         .min_size(Vec2::new(size[0], size[1]))
 }
@@ -830,7 +830,7 @@ fn warning_box(ui: &mut egui::Ui, text: &str) {
     Frame::NONE
         .fill(Color32::from_rgb(57, 45, 24))
         .corner_radius(CornerRadius::same(3))
-        .stroke(Stroke::new(1.0, Color32::from_rgb(119, 88, 36)))
+        .stroke(Stroke::new(1.0_f32, Color32::from_rgb(119, 88, 36)))
         .inner_margin(Margin::same(12))
         .show(ui, |ui| {
             ui.label(display("DIRT TOWN IS RUNNING", 11.0, AMBER_HOT));

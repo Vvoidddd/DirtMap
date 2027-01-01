@@ -1,6 +1,6 @@
 [package]
 name = "dirt-map-setup"
-version = "0.6.0"
+version = "0.6.1"
 edition = "2021"
 description = "Single-file installer for Dirt Map"
 build = "build.rs"
@@ -21,6 +21,9 @@ rfd = "0.15"
 
 [build-dependencies]
 embed-resource = "3"
+
+[lints.rust]
+future_incompatible = "deny"
 
 [profile.release]
 opt-level = "s"
