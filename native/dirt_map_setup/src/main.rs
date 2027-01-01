@@ -519,7 +519,7 @@ impl SetupApp {
                         Color32::from_rgb(190, 196, 184),
                     ));
                     ui.add_space(12.0);
-                    ui.label(body("github.com/Vvoidddd/DirtTownMod", 11.0, Color32::from_rgb(238, 184, 94)));
+                    ui.label(body("github.com/Vvoidddd/DirtMap", 11.0, Color32::from_rgb(238, 184, 94)));
                 });
 
             columns[1].label(display("FOUNDATIONS & CREDITS", 12.0, AMBER));

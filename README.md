@@ -1,8 +1,8 @@
 # DirtMap
 
-[DirtMap website](https://vvoidddd.github.io/DirtTownMod/) ·
-[Latest installer](https://github.com/Vvoidddd/DirtTownMod/releases/latest/download/DirtMap-Setup.exe) ·
-[All releases](https://github.com/Vvoidddd/DirtTownMod/releases)
+[DirtMap website](https://vvoidddd.github.io/DirtMap/) ·
+[Latest installer](https://github.com/Vvoidddd/DirtMap/releases/latest/download/DirtMap-Setup.exe) ·
+[All releases](https://github.com/Vvoidddd/DirtMap/releases)
 
 ![DirtMap showing the crew, mission areas, terrain, and planning tools](site/assets/map-preview.png)
 

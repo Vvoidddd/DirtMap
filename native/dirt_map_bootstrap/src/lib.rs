@@ -24,7 +24,7 @@ use zip::ZipArchive;
 
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 const RELEASE_API: &str =
-    "https://api.github.com/repos/Vvoidddd/DirtTownMod/releases/latest";
+    "https://api.github.com/repos/Vvoidddd/DirtMap/releases/latest";
 const PAYLOAD_MARKER: &[u8; 8] = b"DMAPZIP1";
 static STARTED: AtomicBool = AtomicBool::new(false);
 
