@@ -59,6 +59,34 @@ const DEMO_TERRAIN_BASE: TerrainChange[] = [
   { id: "17:7", x: 172, z: 76, cutM3: 0, fillM3: 1.7, deltaHeight: 0.17, material: "gravel", updatedAt: 0 },
 ];
 
+const DEMO_SURFACE_SAMPLES = (() => {
+  const columns = 33;
+  const rows = 25;
+  return Array.from({ length: columns * rows }, (_, index) => {
+    const column = index % columns;
+    const row = Math.floor(index / columns);
+    const x = (column / (columns - 1)) * 256;
+    const z = (row / (rows - 1)) * 192;
+    const hill =
+      Math.sin(column * 0.34) * 2.6 +
+      Math.cos(row * 0.29) * 2.1 +
+      Math.sin((column + row) * 0.16) * 1.2;
+    let material = "dirt";
+    if (x > 74 && x < 160 && z > 44 && z < 114) material = "grass";
+    if (x > 165 && z < 78) material = "gravel";
+    if (z > 140 && x > 110 && x < 218) material = "topsoil";
+    if (x > 208 && z > 118) material = "clay";
+    if (hill > 4.5) material = "rock";
+    return {
+      id: `${column}:${row}`,
+      x,
+      z,
+      height: 18 + hill,
+      material,
+    };
+  });
+})();
+
 function emptyTelemetry(): SiteTelemetry {
   return {
     session: null,
@@ -72,6 +100,7 @@ function emptyTelemetry(): SiteTelemetry {
       height: 20,
       revision: 0,
       changes: [],
+      samples: [],
       ledger: {},
     },
   };
@@ -151,6 +180,7 @@ function demoTelemetry(elapsed: number): SiteTelemetry {
             : 0,
         updatedAt: Date.now(),
       })),
+      samples: DEMO_SURFACE_SAMPLES,
       ledger: {
         dirt: 18.4,
         gravel: 11.6,
@@ -222,6 +252,9 @@ export function usePositionFeed() {
               terrain: {
                 ...emptyTelemetry().terrain,
                 ...telemetry.terrain,
+                samples: Array.isArray(telemetry.terrain?.samples)
+                  ? telemetry.terrain.samples
+                  : [],
               },
             });
           }

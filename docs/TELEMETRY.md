@@ -11,7 +11,7 @@ sender. Coordinates are site meters.
     "id": "map-session-id",
     "mapName": "North quarry",
     "gameBuild": 27535554,
-    "modVersion": "0.2.0"
+    "modVersion": "0.3.0"
   },
   "players": [
     {
@@ -57,6 +57,15 @@ sender. Coordinates are site meters.
       "dirt": 18.4,
       "gravel": 11.6
     },
+    "samples": [
+      {
+        "id": "64:63",
+        "x": 516,
+        "z": 508,
+        "height": 31.7,
+        "material": "dirt"
+      }
+    ],
     "changes": [
       {
         "id": "12:9",
@@ -91,6 +100,7 @@ only.
 - machines: 128
 - grading sticks: 64
 - terrain changes: 5,000 per request, 50,000 retained
+- surface samples: 5,000 per request, 70,000 retained
 - terrain grid dimensions: 4,096 cells each
 
 Invalid records reject the complete request with HTTP 400.

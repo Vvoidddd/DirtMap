@@ -45,6 +45,12 @@ export type TerrainChange = Point & {
   updatedAt: number;
 };
 
+export type TerrainSample = Point & {
+  id: string;
+  material: string;
+  height: number;
+};
+
 export type SiteTelemetry = {
   session: {
     id: string;
@@ -63,6 +69,7 @@ export type SiteTelemetry = {
     height: number;
     revision: number;
     changes: TerrainChange[];
+    samples: TerrainSample[];
     ledger: Record<string, number>;
   };
 };

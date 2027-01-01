@@ -32,12 +32,18 @@ const MOD_ID: &[u8] = b"dirt_map_bridge\0";
 const ML_API_VERSION: c_int = 5;
 const ML_TICK: c_int = 1;
 const HOST_PORT: u16 = 8787;
+const TERRAIN_GRID: usize = 128;
+const TERRAIN_STEP: f32 = 8.0;
+const TERRAIN_SAMPLES_PER_TICK: usize = 128;
 
 static STARTED: AtomicBool = AtomicBool::new(false);
 static LAST_TICK_MS: AtomicU64 = AtomicU64::new(0);
 static API: OnceLock<usize> = OnceLock::new();
 static LATEST: Mutex<Option<PlayerSample>> = Mutex::new(None);
 static START: OnceLock<Instant> = OnceLock::new();
+static TERRAIN: Mutex<Option<TerrainState>> = Mutex::new(None);
+static TERRAIN_SAMPLES_OUT: Mutex<Vec<TerrainSampleOut>> = Mutex::new(Vec::new());
+static TERRAIN_CHANGES_OUT: Mutex<Vec<TerrainChangeOut>> = Mutex::new(Vec::new());
 
 #[repr(C)]
 struct MlApi {
@@ -69,6 +75,53 @@ struct PlayerSample {
     x: f64,
     z: f64,
     machine: Option<String>,
+    site: usize,
+}
+
+#[derive(Clone, Copy)]
+struct TerrainFns {
+    height_check: usize,
+    height_store: usize,
+    height_call: usize,
+    material_check: usize,
+    material_store: usize,
+    material_call: usize,
+    name_check: usize,
+    name_store: usize,
+    name_call: usize,
+}
+
+struct TerrainState {
+    functions: TerrainFns,
+    site: usize,
+    cursor: usize,
+    baseline: Vec<f32>,
+    revision: u64,
+}
+
+struct TerrainSampleOut {
+    id: String,
+    x: f32,
+    z: f32,
+    height: f32,
+    material: String,
+}
+
+struct TerrainChangeOut {
+    id: String,
+    x: f32,
+    z: f32,
+    material: String,
+    cut: f32,
+    fill: f32,
+    delta_height: f32,
+}
+
+#[repr(C)]
+struct GameString {
+    pointer: usize,
+    length: usize,
+    buffer: [u8; 16],
 }
 
 fn wide(value: impl AsRef<OsStr>) -> Vec<u16> {
@@ -209,6 +262,403 @@ fn launch_host(root: &Path) -> Result<(), String> {
     Ok(())
 }
 
+unsafe fn read_value<T: Copy>(address: usize) -> Option<T> {
+    if address < 0x10000 {
+        return None;
+    }
+    Some(std::ptr::read_unaligned(address as *const T))
+}
+
+fn executable_sections(game_base: usize) -> Vec<(usize, usize)> {
+    unsafe {
+        let Some(dos_offset) = read_value::<u32>(game_base + 0x3c) else {
+            return Vec::new();
+        };
+        let nt = game_base + dos_offset as usize;
+        let Some(section_count) = read_value::<u16>(nt + 6) else {
+            return Vec::new();
+        };
+        let Some(optional_size) = read_value::<u16>(nt + 20) else {
+            return Vec::new();
+        };
+        let first_section = nt + 24 + optional_size as usize;
+        let mut sections = Vec::new();
+        for index in 0..section_count as usize {
+            let header = first_section + index * 40;
+            let Some(virtual_size) = read_value::<u32>(header + 8) else {
+                break;
+            };
+            let Some(virtual_address) = read_value::<u32>(header + 12) else {
+                break;
+            };
+            let Some(raw_size) = read_value::<u32>(header + 16) else {
+                break;
+            };
+            let Some(characteristics) = read_value::<u32>(header + 36) else {
+                break;
+            };
+            if characteristics & 0x2000_0000 != 0 {
+                sections.push((
+                    game_base + virtual_address as usize,
+                    virtual_size.max(raw_size) as usize,
+                ));
+            }
+        }
+        sections
+    }
+}
+
+fn find_unique_pattern(sections: &[(usize, usize)], pattern: &[u8]) -> Option<usize> {
+    let mut found = 0usize;
+    let mut matches = 0u8;
+    for (address, size) in sections {
+        if pattern.len() > *size {
+            continue;
+        }
+        let bytes = unsafe { std::slice::from_raw_parts(*address as *const u8, *size) };
+        for offset in 0..=(bytes.len() - pattern.len()) {
+            if &bytes[offset..offset + pattern.len()] == pattern {
+                found = *address + offset;
+                matches = matches.saturating_add(1);
+            }
+        }
+    }
+    (matches == 1).then_some(found)
+}
+
+fn displacement_after(
+    sections: &[(usize, usize)],
+    start: usize,
+    span: usize,
+    operation: &[u8],
+) -> Option<(usize, usize)> {
+    for (section, size) in sections {
+        let end = section.saturating_add(*size);
+        if start + span <= *section || start >= end {
+            continue;
+        }
+        let search_start = start.max(*section);
+        let search_end = (start + span).min(end);
+        if operation.len() + 4 > search_end.saturating_sub(search_start) {
+            continue;
+        }
+        let bytes = unsafe {
+            std::slice::from_raw_parts(search_start as *const u8, search_end - search_start)
+        };
+        for offset in 0..=(bytes.len() - operation.len() - 4) {
+            if &bytes[offset..offset + operation.len()] != operation {
+                continue;
+            }
+            let displacement_offset = offset + operation.len();
+            let displacement = unsafe {
+                read_value::<u32>(search_start + displacement_offset)
+            }? as usize;
+            let after = search_start + displacement_offset + 4;
+            return Some((displacement, after));
+        }
+    }
+    None
+}
+
+fn scan_terrain_functions(game_base: usize) -> Option<TerrainFns> {
+    const H_OLD: &[u8] = &[
+        0x48, 0x83, 0xEC, 0x78, 0x4C, 0x8B, 0x49, 0x08, 0x48, 0x63, 0xD2, 0x48, 0x8D, 0x44,
+        0x24, 0x5F,
+    ];
+    const H_NEW: &[u8] = &[
+        0x48, 0x83, 0xEC, 0x48, 0xC5, 0xF0, 0x57, 0xC9, 0x48, 0x8B, 0x41, 0x08, 0x48, 0x63,
+        0xD2, 0xC4, 0xC1, 0x73, 0x5A, 0x50, 0x08,
+    ];
+    const M_OLD: &[u8] = &[
+        0x56, 0x53, 0x48, 0x83, 0xEC, 0x78, 0x4C, 0x8B, 0x4A, 0x08, 0x48, 0x8D, 0x44, 0x24,
+        0x5F, 0x48, 0x89, 0xCB, 0x48, 0x89, 0xD6, 0x48, 0x83, 0xE0, 0xE0,
+    ];
+    const M_REORDERED: &[u8] = &[
+        0x56, 0x53, 0x48, 0x83, 0xEC, 0x78, 0x48, 0x89, 0xD6, 0x48, 0x8D, 0x54, 0x24, 0x5F,
+        0x48, 0x89, 0xCB, 0x4C, 0x8B, 0x4E, 0x08, 0x48, 0x83, 0xE2, 0xE0,
+    ];
+    const M_R10: &[u8] = &[
+        0x56, 0x53, 0x48, 0x83, 0xEC, 0x78, 0x48, 0x89, 0xD6, 0x48, 0x8D, 0x54, 0x24, 0x5F,
+        0x48, 0x89, 0xCB, 0x4C, 0x8B, 0x56, 0x08, 0x48, 0x83, 0xE2, 0xE0,
+    ];
+
+    let sections = executable_sections(game_base);
+    let (height, height_new, _) = if let Some(address) = find_unique_pattern(&sections, H_OLD) {
+        (address, false, 0usize)
+    } else if let Some(address) = find_unique_pattern(&sections, H_NEW) {
+        (address, true, 0usize)
+    } else {
+        return None;
+    };
+    let (height_check, _) = if height_new {
+        displacement_after(&sections, height, 0xc4, &[0x48, 0x83, 0xB8])?
+    } else {
+        displacement_after(&sections, height, 0x80, &[0x49, 0x83, 0xB9])?
+    };
+    let (height_store, _) = if height_new {
+        displacement_after(&sections, height, 0xc4, &[0x48, 0x8D, 0x88])?
+    } else {
+        displacement_after(&sections, height, 0x80, &[0x49, 0x8D, 0x89])?
+    };
+    let (height_call, _) = if height_new {
+        displacement_after(&sections, height, 0xc4, &[0x77, 0xFF, 0x90])?
+    } else {
+        displacement_after(&sections, height, 0x80, &[0x41, 0xFF, 0x91])?
+    };
+
+    let (material, r10) = if let Some(address) = find_unique_pattern(&sections, M_OLD) {
+        (address, false)
+    } else if let Some(address) = find_unique_pattern(&sections, M_REORDERED) {
+        (address, false)
+    } else if let Some(address) = find_unique_pattern(&sections, M_R10) {
+        (address, true)
+    } else {
+        return None;
+    };
+    let (material_check, _) = displacement_after(
+        &sections,
+        material,
+        0x90,
+        if r10 {
+            &[0x49, 0x83, 0xBA]
+        } else {
+            &[0x49, 0x83, 0xB9]
+        },
+    )?;
+    let (material_store, _) = displacement_after(
+        &sections,
+        material,
+        0x90,
+        if r10 {
+            &[0x49, 0x8D, 0x92]
+        } else {
+            &[0x49, 0x8D, 0x91]
+        },
+    )?;
+    let (material_call, after_call) = displacement_after(
+        &sections,
+        material,
+        0x90,
+        if r10 {
+            &[0x41, 0xFF, 0x92]
+        } else {
+            &[0x41, 0xFF, 0x91]
+        },
+    )?;
+    let (name_check, _) = displacement_after(
+        &sections,
+        after_call,
+        0x40,
+        &[0x48, 0x83, 0xB8],
+    )?;
+    let (name_store, _) = displacement_after(
+        &sections,
+        after_call,
+        0x40,
+        &[0x48, 0x8D, 0x90],
+    )?;
+    let (_, after_name_store) = displacement_after(
+        &sections,
+        after_call,
+        0x40,
+        &[0x48, 0x8D, 0x90],
+    )?;
+    let (name_call, _) = displacement_after(
+        &sections,
+        after_name_store,
+        0x10,
+        &[0xFF, 0x90],
+    )?;
+
+    if height_call != height_store + 0x18
+        || material_call != material_store + 0x18
+        || name_call != name_store + 0x18
+    {
+        return None;
+    }
+    Some(TerrainFns {
+        height_check,
+        height_store,
+        height_call,
+        material_check,
+        material_store,
+        material_call,
+        name_check,
+        name_store,
+        name_call,
+    })
+}
+
+unsafe fn ground_height(
+    machine: usize,
+    functions: &TerrainFns,
+    x: f32,
+    z: f32,
+) -> Option<f32> {
+    let check = read_value::<usize>(machine + functions.height_check)?;
+    let storage = read_value::<usize>(machine + functions.height_store)?;
+    let call = read_value::<usize>(machine + functions.height_call)?;
+    if check == 0 || storage == 0 || call == 0 {
+        return None;
+    }
+    type HeightFn = unsafe extern "system" fn(*mut c_void, *const f32, *const f32) -> f32;
+    let height_fn: HeightFn = std::mem::transmute(call);
+    let value = height_fn(storage as *mut c_void, &x, &z);
+    value.is_finite().then_some(value)
+}
+
+unsafe fn ground_material(
+    machine: usize,
+    functions: &TerrainFns,
+    x: f64,
+    height: f32,
+    z: f64,
+) -> String {
+    let Some(check) = read_value::<usize>(machine + functions.material_check) else {
+        return "unknown".to_string();
+    };
+    let Some(storage) = read_value::<usize>(machine + functions.material_store) else {
+        return "unknown".to_string();
+    };
+    let Some(call) = read_value::<usize>(machine + functions.material_call) else {
+        return "unknown".to_string();
+    };
+    if check == 0 || storage == 0 || call == 0 {
+        return "unknown".to_string();
+    }
+    let mut position = [x, height as f64, z, 0.0];
+    let mut output = [0u8; 64];
+    type MaterialFn =
+        unsafe extern "system" fn(*mut u8, *mut c_void, *mut [f64; 4]);
+    let material_fn: MaterialFn = std::mem::transmute(call);
+    material_fn(output.as_mut_ptr(), storage as *mut c_void, &mut position);
+    let material_id = i32::from_ne_bytes(output[0..4].try_into().unwrap_or([255; 4]));
+    if material_id < 0 {
+        return "unknown".to_string();
+    }
+    let Some(name_check) = read_value::<usize>(machine + functions.name_check) else {
+        return format!("material_{material_id}");
+    };
+    let Some(name_storage) = read_value::<usize>(machine + functions.name_store) else {
+        return format!("material_{material_id}");
+    };
+    let Some(name_call) = read_value::<usize>(machine + functions.name_call) else {
+        return format!("material_{material_id}");
+    };
+    if name_check == 0 || name_storage == 0 || name_call == 0 {
+        return format!("material_{material_id}");
+    }
+    let mut key = material_id;
+    let mut name = GameString {
+        pointer: 0,
+        length: 0,
+        buffer: [0; 16],
+    };
+    type NameFn =
+        unsafe extern "system" fn(*mut GameString, *mut c_void, *mut i32);
+    let name_fn: NameFn = std::mem::transmute(name_call);
+    name_fn(&mut name, name_storage as *mut c_void, &mut key);
+    if name.pointer == 0 || name.length == 0 || name.length > 40 {
+        return format!("material_{material_id}");
+    }
+    let bytes = std::slice::from_raw_parts(name.pointer as *const u8, name.length);
+    let value = String::from_utf8_lossy(bytes).to_string();
+    if value.is_empty() {
+        format!("material_{material_id}")
+    } else {
+        value
+    }
+}
+
+fn sample_terrain(machine: usize, site: usize) {
+    let Ok(mut guard) = TERRAIN.try_lock() else {
+        return;
+    };
+    let Some(state) = guard.as_mut() else {
+        return;
+    };
+    if state.site != site {
+        state.site = site;
+        state.cursor = 0;
+        state.revision = 0;
+        state.baseline.fill(f32::NAN);
+        if let Ok(mut output) = TERRAIN_SAMPLES_OUT.lock() {
+            output.clear();
+        }
+        if let Ok(mut output) = TERRAIN_CHANGES_OUT.lock() {
+            output.clear();
+        }
+    }
+    let mut samples = Vec::with_capacity(TERRAIN_SAMPLES_PER_TICK);
+    let mut changes = Vec::new();
+    for _ in 0..TERRAIN_SAMPLES_PER_TICK {
+        let index = state.cursor;
+        let column = index % TERRAIN_GRID;
+        let row = index / TERRAIN_GRID;
+        let map_x = column as f32 * TERRAIN_STEP;
+        let map_z = row as f32 * TERRAIN_STEP;
+        let game_x = map_x - 512.0;
+        let game_z = 512.0 - map_z;
+
+        if let Some(height) = unsafe {
+            ground_height(
+                machine,
+                &state.functions,
+                game_x + TERRAIN_STEP * 0.5,
+                game_z - TERRAIN_STEP * 0.5,
+            )
+        } {
+            let material = unsafe {
+                ground_material(
+                    machine,
+                    &state.functions,
+                    game_x as f64,
+                    height,
+                    game_z as f64,
+                )
+            };
+            let id = format!("{column}:{row}");
+            samples.push(TerrainSampleOut {
+                id: id.clone(),
+                x: map_x + TERRAIN_STEP * 0.5,
+                z: map_z + TERRAIN_STEP * 0.5,
+                height,
+                material: material.clone(),
+            });
+            let baseline = state.baseline[index];
+            if !baseline.is_finite() {
+                state.baseline[index] = height;
+            } else {
+                let difference = height - baseline;
+                if difference.abs() >= 0.015 {
+                    let volume = difference * TERRAIN_STEP * TERRAIN_STEP;
+                    changes.push(TerrainChangeOut {
+                        id,
+                        x: map_x + TERRAIN_STEP * 0.5,
+                        z: map_z + TERRAIN_STEP * 0.5,
+                        material,
+                        cut: (-volume).max(0.0),
+                        fill: volume.max(0.0),
+                        delta_height: difference,
+                    });
+                }
+            }
+        }
+
+        state.cursor += 1;
+        if state.cursor >= TERRAIN_GRID * TERRAIN_GRID {
+            state.cursor = 0;
+            state.revision = state.revision.wrapping_add(1);
+        }
+    }
+    if let Ok(mut output) = TERRAIN_SAMPLES_OUT.lock() {
+        output.extend(samples);
+    }
+    if let Ok(mut output) = TERRAIN_CHANGES_OUT.lock() {
+        output.extend(changes);
+    }
+}
+
 fn elapsed_ms() -> u64 {
     START
         .get_or_init(Instant::now)
@@ -238,8 +688,9 @@ unsafe extern "system" fn on_tick(site: usize) {
     }
 
     let mut machine = None;
+    let mut controlled_object = 0usize;
     if let Some(controlled) = api.controlled {
-        let controlled_object = controlled(site);
+        controlled_object = controlled(site);
         if controlled_object != 0 {
             if let Some(machine_name) = api.machine_name {
                 let mut name = [0 as c_char; 96];
@@ -259,11 +710,19 @@ unsafe extern "system" fn on_tick(site: usize) {
     }
 
     LAST_TICK_MS.store(elapsed_ms(), Ordering::Relaxed);
+    if controlled_object != 0
+        && machine
+            .as_deref()
+            .is_some_and(|name| !name.eq_ignore_ascii_case("walker"))
+    {
+        sample_terrain(controlled_object, site);
+    }
     if let Ok(mut latest) = LATEST.lock() {
         *latest = Some(PlayerSample {
             x: position[0],
             z: position[2],
             machine,
+            site,
         });
     }
 }
@@ -288,7 +747,12 @@ fn post_json(body: &str) -> bool {
     matches!(stream.read(&mut reply), Ok(length) if length >= 12 && &reply[9..12] == b"202")
 }
 
-fn sample_json(sample: &PlayerSample) -> String {
+fn sample_json(
+    sample: &PlayerSample,
+    terrain_samples: &[TerrainSampleOut],
+    terrain_changes: &[TerrainChangeOut],
+    terrain_revision: u64,
+) -> String {
     // Game coordinates are centered around their site origin, with X east
     // and Z north. Map space is 0..1024 with Z increasing south.
     let map_x = format!("{:.2}", sample.x + 512.0);
@@ -303,8 +767,39 @@ fn sample_json(sample: &PlayerSample) -> String {
             )
         })
         .unwrap_or_default();
+    let samples = terrain_samples
+        .iter()
+        .map(|sample| {
+            format!(
+                "{{\"id\":\"{}\",\"x\":{:.1},\"z\":{:.1},\"height\":{:.3},\"material\":\"{}\"}}",
+                sample.id, sample.x, sample.z, sample.height, sample.material
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(",");
+    let changes = terrain_changes
+        .iter()
+        .map(|change| {
+            format!(
+                "{{\"id\":\"{}\",\"x\":{:.1},\"z\":{:.1},\"material\":\"{}\",\"cutM3\":{:.3},\"fillM3\":{:.3},\"deltaHeight\":{:.3}}}",
+                change.id,
+                change.x,
+                change.z,
+                change.material,
+                change.cut,
+                change.fill,
+                change.delta_height
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(",");
     format!(
-        "{{\"session\":{{\"id\":\"dirt-town-live\",\"mapName\":\"Dirt Town live map\",\"gameBuild\":0,\"modVersion\":\"0.2.0\"}},\"players\":[{{\"id\":\"local-player\",\"name\":\"You\",\"x\":{map_x},\"z\":{map_z},\"heading\":0,\"isSelf\":true}}],\"terrain\":{{\"originX\":0,\"originZ\":0,\"cellSize\":1,\"width\":1024,\"height\":1024}}{machine}}}"
+        "{{\"session\":{{\"id\":\"dirt-town-{:x}\",\"mapName\":\"Dirt Town live map\",\"gameBuild\":0,\"modVersion\":\"0.3.0\"}},\"players\":[{{\"id\":\"local-player\",\"name\":\"You\",\"x\":{map_x},\"z\":{map_z},\"heading\":0,\"isSelf\":true}}],\"terrain\":{{\"originX\":0,\"originZ\":0,\"cellSize\":{:.0},\"width\":128,\"height\":128,\"revision\":{},\"samples\":[{}],\"changes\":[{}]}}{machine}}}",
+        sample.site,
+        TERRAIN_STEP,
+        terrain_revision,
+        samples,
+        changes
     )
 }
 
@@ -317,6 +812,7 @@ fn worker(root: PathBuf) {
 
     // The official tick event exists only while a site is loaded. A short
     // heartbeat gap tells the host to return to its waiting screen on unload.
+    let mut last_post_ms = 0u64;
     loop {
         thread::sleep(Duration::from_millis(250));
         let last_tick = LAST_TICK_MS.load(Ordering::Relaxed);
@@ -326,7 +822,32 @@ fn worker(root: PathBuf) {
         }
         let sample = LATEST.lock().ok().and_then(|latest| latest.clone());
         if let Some(sample) = sample {
-            let _ = post_json(&sample_json(&sample));
+            let terrain_samples = TERRAIN_SAMPLES_OUT
+                .lock()
+                .map(|mut samples| std::mem::take(&mut *samples))
+                .unwrap_or_default();
+            let terrain_changes = TERRAIN_CHANGES_OUT
+                .lock()
+                .map(|mut changes| std::mem::take(&mut *changes))
+                .unwrap_or_default();
+            let terrain_revision = TERRAIN
+                .lock()
+                .ok()
+                .and_then(|terrain| terrain.as_ref().map(|state| state.revision))
+                .unwrap_or(0);
+            if terrain_samples.is_empty()
+                && terrain_changes.is_empty()
+                && now.saturating_sub(last_post_ms) < 900
+            {
+                continue;
+            }
+            let _ = post_json(&sample_json(
+                &sample,
+                &terrain_samples,
+                &terrain_changes,
+                terrain_revision,
+            ));
+            last_post_ms = now;
         }
     }
 }
@@ -353,6 +874,23 @@ fn initialise() {
         return;
     };
     let _ = API.set(api as *const MlApi as usize);
+    if let Some(functions) = scan_terrain_functions(api.game as usize) {
+        if let Ok(mut terrain) = TERRAIN.lock() {
+            *terrain = Some(TerrainState {
+                functions,
+                site: 0,
+                cursor: 0,
+                baseline: vec![f32::NAN; TERRAIN_GRID * TERRAIN_GRID],
+                revision: 0,
+            });
+        }
+        log(&root, "terrain sampler found the game's supported ground queries");
+    } else {
+        log(
+            &root,
+            "terrain sampler stood down: ground-query signatures did not match this game build",
+        );
+    }
     let subscribed = unsafe {
         subscribe(
             MOD_ID.as_ptr().cast::<c_char>(),

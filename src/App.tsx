@@ -226,6 +226,15 @@ export default function App() {
     (total, change) => total + change.fillM3,
     0,
   );
+  const terrainMaterials = useMemo(() => {
+    const counts = new Map<string, number>();
+    telemetry.terrain.samples.forEach((sample) => {
+      counts.set(sample.material, (counts.get(sample.material) ?? 0) + 1);
+    });
+    return [...counts.entries()]
+      .sort((left, right) => right[1] - left[1])
+      .slice(0, 4);
+  }, [telemetry.terrain.samples]);
 
   useEffect(() => {
     setSaveLabel("Saving...");
@@ -673,10 +682,43 @@ export default function App() {
               </button>
             </div>
           )}
-          {telemetry.terrain.changes.length > 0 && (
+          {(telemetry.terrain.changes.length > 0 ||
+            terrainMaterials.length > 0) && (
             <div className="terrain-legend" aria-label="Terrain movement legend">
-              <span><i className="cut-swatch" />Cut</span>
-              <span><i className="fill-swatch" />Fill</span>
+              {terrainMaterials.length > 0 ? (
+                terrainMaterials.map(([material]) => (
+                  <span key={material}>
+                    <i
+                      style={{
+                        background:
+                          {
+                            asphalt: "#535856",
+                            clay: "#b76e56",
+                            concrete: "#c4c2b8",
+                            dirt: "#b58c62",
+                            duff: "#697645",
+                            gravel: "#a5a69b",
+                            grass: "#9cbc68",
+                            ice: "#a8d2dc",
+                            quartz: "#d9d4bf",
+                            rock: "#817f7b",
+                            sand: "#d9c28d",
+                            snow: "#edf1eb",
+                            stone: "#767873",
+                            topsoil: "#866d46",
+                            water: "#75b7dd",
+                          }[material.toLowerCase()] ?? "#8e8b70",
+                      }}
+                    />
+                    {material}
+                  </span>
+                ))
+              ) : (
+                <>
+                  <span><i className="cut-swatch" />Cut</span>
+                  <span><i className="fill-swatch" />Fill</span>
+                </>
+              )}
             </div>
           )}
           {(status === "live" && !telemetry.session) ||
@@ -955,7 +997,18 @@ export default function App() {
               <div className="telemetry-counts">
                 <span><strong>{telemetry.machines.length}</strong> machines</span>
                 <span><strong>{telemetry.gradingSticks.length}</strong> grading sticks</span>
-                <span><strong>{telemetry.terrain.changes.length}</strong> changed cells</span>
+                <span>
+                  <strong>
+                    {telemetry.terrain.samples.length >
+                    telemetry.terrain.changes.length
+                      ? telemetry.terrain.samples.length
+                      : telemetry.terrain.changes.length}
+                  </strong>{" "}
+                  {telemetry.terrain.samples.length >
+                  telemetry.terrain.changes.length
+                    ? "surface points"
+                    : "changed cells"}
+                </span>
               </div>
 
               {telemetry.machines.length > 0 && (

@@ -39,6 +39,7 @@ import type {
   SiteTelemetry,
   SitePin,
   SiteSettings,
+  TerrainSample,
   Tool,
   Viewport,
 } from "../types";
@@ -74,6 +75,102 @@ type DragState =
 const PIN_COLORS = Object.fromEntries(
   PIN_TYPES.map((type) => [type.id, type.color]),
 ) as Record<PinType, string>;
+
+const TERRAIN_COLORS: Record<string, string> = {
+  asphalt: "#535856",
+  clay: "#b76e56",
+  concrete: "#c4c2b8",
+  dirt: "#b58c62",
+  duff: "#697645",
+  gravel: "#a5a69b",
+  grass: "#9cbc68",
+  ice: "#a8d2dc",
+  quartz: "#d9d4bf",
+  quartz_gravel: "#cbc4b0",
+  rock: "#817f7b",
+  rusty_ore: "#a26e59",
+  sand: "#d9c28d",
+  snow: "#edf1eb",
+  stone: "#767873",
+  topsoil: "#866d46",
+  water: "#75b7dd",
+};
+
+function parseHexColor(value: string) {
+  const result = /^#?([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(value);
+  return result
+    ? [
+        Number.parseInt(result[1], 16),
+        Number.parseInt(result[2], 16),
+        Number.parseInt(result[3], 16),
+      ]
+    : [140, 138, 109];
+}
+
+function buildTerrainRaster(samples: TerrainSample[]) {
+  if (samples.length === 0) return null;
+  let columns = 0;
+  let rows = 0;
+  const indexed = samples.flatMap((sample) => {
+    const match = /^(\d+):(\d+)$/.exec(sample.id);
+    if (!match) return [];
+    const column = Number(match[1]);
+    const row = Number(match[2]);
+    columns = Math.max(columns, column + 1);
+    rows = Math.max(rows, row + 1);
+    return [{ ...sample, column, row }];
+  });
+  if (columns === 0 || rows === 0 || columns * rows > 300_000) return null;
+
+  const heights = new Float32Array(columns * rows);
+  heights.fill(Number.NaN);
+  const materials = new Array<string>(columns * rows).fill("unknown");
+  indexed.forEach((sample) => {
+    const index = sample.row * columns + sample.column;
+    heights[index] = sample.height;
+    materials[index] = sample.material.toLowerCase();
+  });
+
+  const canvas = document.createElement("canvas");
+  canvas.width = columns;
+  canvas.height = rows;
+  const context = canvas.getContext("2d");
+  if (!context) return null;
+  const image = context.createImageData(columns, rows);
+
+  for (let row = 0; row < rows; row += 1) {
+    for (let column = 0; column < columns; column += 1) {
+      const index = row * columns + column;
+      const height = heights[index];
+      if (!Number.isFinite(height)) continue;
+      const left = heights[row * columns + Math.max(0, column - 1)];
+      const right = heights[row * columns + Math.min(columns - 1, column + 1)];
+      const up = heights[Math.max(0, row - 1) * columns + column];
+      const down = heights[Math.min(rows - 1, row + 1) * columns + column];
+      const gradientX = Number.isFinite(left) && Number.isFinite(right)
+        ? (right - left) / 2
+        : 0;
+      const gradientZ = Number.isFinite(up) && Number.isFinite(down)
+        ? (down - up) / 2
+        : 0;
+      const shade = Math.min(1.2, Math.max(0.62, 0.93 - gradientX * 0.08 - gradientZ * 0.055));
+      const [red, green, blue] = parseHexColor(
+        TERRAIN_COLORS[materials[index]] ?? "#8e8b70",
+      );
+      const contourDifference =
+        Math.abs((Math.floor(height / 2) - Math.floor(right / 2)) || 0) +
+        Math.abs((Math.floor(height / 2) - Math.floor(down / 2)) || 0);
+      const contourShade = contourDifference > 0 ? 0.72 : 1;
+      const pixel = index * 4;
+      image.data[pixel] = Math.min(255, red * shade * contourShade);
+      image.data[pixel + 1] = Math.min(255, green * shade * contourShade);
+      image.data[pixel + 2] = Math.min(255, blue * shade * contourShade);
+      image.data[pixel + 3] = 238;
+    }
+  }
+  context.putImageData(image, 0, 0);
+  return canvas;
+}
 
 function roundedRect(
   context: CanvasRenderingContext2D,
@@ -491,6 +588,8 @@ export function MapCanvas({
   const [viewport, setViewport] = useState<Viewport>({ width: 0, height: 0 });
   const [background, setBackground] = useState<HTMLImageElement | null>(null);
   const [backgroundRevision, setBackgroundRevision] = useState(0);
+  const terrainRasterRef = useRef<HTMLCanvasElement | null>(null);
+  const [terrainRasterRevision, setTerrainRasterRevision] = useState(0);
 
   useEffect(() => {
     if (!hostRef.current) return;
@@ -537,6 +636,11 @@ export function MapCanvas({
   }, [site.backgroundDataUrl]);
 
   useEffect(() => {
+    terrainRasterRef.current = buildTerrainRaster(telemetry.terrain.samples);
+    setTerrainRasterRevision((value) => value + 1);
+  }, [telemetry.terrain.samples]);
+
+  useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || viewport.width === 0 || viewport.height === 0) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -574,6 +678,29 @@ export function MapCanvas({
       context.restore();
     } else {
       drawSchematic(context, camera, viewport, site);
+    }
+
+    if (
+      terrainRasterRef.current &&
+      telemetry.terrain.samples.length > 0 &&
+      mapWidth > 0 &&
+      mapHeight > 0
+    ) {
+      context.save();
+      context.beginPath();
+      context.rect(mapTopLeft.x, mapTopLeft.y, mapWidth, mapHeight);
+      context.clip();
+      context.imageSmoothingEnabled = true;
+      context.imageSmoothingQuality = "high";
+      context.globalAlpha = 0.94;
+      context.drawImage(
+        terrainRasterRef.current,
+        mapTopLeft.x,
+        mapTopLeft.y,
+        mapWidth,
+        mapHeight,
+      );
+      context.restore();
     }
 
     // Net terrain movement from the live game: amber is cut, green is fill.
@@ -846,6 +973,7 @@ export function MapCanvas({
     selfPlayer,
     site,
     telemetry,
+    terrainRasterRevision,
     viewport,
   ]);
 

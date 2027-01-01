@@ -17,6 +17,8 @@ const MAX_MACHINES = 128;
 const MAX_STICKS = 64;
 const MAX_TERRAIN_CHANGES = 50_000;
 const MAX_TERRAIN_UPDATES_PER_REQUEST = 5_000;
+const MAX_TERRAIN_SAMPLES = 70_000;
+const MAX_TERRAIN_SAMPLES_PER_REQUEST = 5_000;
 const MAX_COORDINATE = 1_000_000;
 const COLORS = [
   "#f2a93b",
@@ -49,6 +51,7 @@ const machines = new Map();
 const gradingSticks = new Map();
 /** @type {Map<string, any>} */
 const terrainChanges = new Map();
+const terrainSamples = new Map();
 let session = null;
 let lastTelemetryAt = 0;
 let terrainMeta = {
@@ -114,6 +117,7 @@ function snapshot() {
       terrain: {
         ...terrainMeta,
         changes: [...terrainChanges.values()],
+        samples: [...terrainSamples.values()],
       },
     },
   };
@@ -290,6 +294,29 @@ function cleanTerrainChange(value, index) {
   };
 }
 
+function cleanTerrainSample(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const id = cleanId(value.id);
+  if (
+    !id ||
+    typeof value.x !== "number" ||
+    typeof value.z !== "number" ||
+    typeof value.height !== "number" ||
+    !Number.isFinite(value.x) ||
+    !Number.isFinite(value.z) ||
+    !Number.isFinite(value.height)
+  ) {
+    return null;
+  }
+  return {
+    id,
+    x: Math.min(MAX_COORDINATE, Math.max(-MAX_COORDINATE, value.x)),
+    z: Math.min(MAX_COORDINATE, Math.max(-MAX_COORDINATE, value.z)),
+    height: Math.min(10_000, Math.max(-10_000, value.height)),
+    material: cleanText(value.material, "unknown", 40),
+  };
+}
+
 function cleanLedger(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   const result = {};
@@ -310,6 +337,7 @@ function resetTelemetry(nextSession) {
   machines.clear();
   gradingSticks.clear();
   terrainChanges.clear();
+  terrainSamples.clear();
   terrainMeta = {
     originX: 0,
     originZ: 0,
@@ -554,6 +582,28 @@ const server = createServer(async (request, response) => {
             terrainChanges.delete(terrainChanges.keys().next().value);
           }
         }
+        if (terrain.samples !== undefined) {
+          if (
+            !Array.isArray(terrain.samples) ||
+            terrain.samples.length > MAX_TERRAIN_SAMPLES_PER_REQUEST
+          ) {
+            json(response, 400, {
+              error: `terrain.samples must contain at most ${MAX_TERRAIN_SAMPLES_PER_REQUEST} points per request.`,
+            });
+            return;
+          }
+          const cleaned = terrain.samples.map(cleanTerrainSample);
+          if (cleaned.some((sample) => sample === null)) {
+            json(response, 400, {
+              error: "One or more terrain.samples records are invalid.",
+            });
+            return;
+          }
+          for (const sample of cleaned) terrainSamples.set(sample.id, sample);
+          while (terrainSamples.size > MAX_TERRAIN_SAMPLES) {
+            terrainSamples.delete(terrainSamples.keys().next().value);
+          }
+        }
       }
 
       if (session) lastTelemetryAt = Date.now();
@@ -566,6 +616,7 @@ const server = createServer(async (request, response) => {
           machines: machines.size,
           gradingSticks: gradingSticks.size,
           terrainChanges: terrainChanges.size,
+          terrainSamples: terrainSamples.size,
         },
       });
     } catch (error) {

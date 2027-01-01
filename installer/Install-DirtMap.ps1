@@ -107,7 +107,7 @@ Copy-Item -LiteralPath (Join-Path $packageRoot "Uninstall-DirtMap.ps1") -Destina
 
 $record = [ordered]@{
     product = "Dirt Map"
-    version = "0.2.0"
+    version = "0.3.0"
     gameDirectory = $game
     modDirectory = $destinationMod
     loaderPath = $loaderDestination

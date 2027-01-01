@@ -49,15 +49,19 @@ game structures. It will remain inactive when the loader API is absent.
 ### Native capture status
 
 Player position and the currently controlled machine are implemented through
-the supported SDK. The map and server already support grading sticks, terrain
-changes, cut/fill totals, and material ledgers; those fields currently show
-sample data in demo mode and are accepted through `/api/telemetry`.
+the supported SDK. The bridge also samples the game's own ground-height and
+material queries into a 128 by 128 surface grid and streams it to the browser.
+The browser colors each material, adds hill shading and contour bands, and
+compares later samples with the session baseline to mark cut and fill cells.
 
-Capturing all terrain and grading-stick records needs build-specific
-`draw_item`/`HookCall` work through the loader or an extension to the Plugin
-SDK. Recent game builds moved several former offsets. Shipping an untested
-private-layout reader would risk the game process, so it is deliberately not
-included in the package above.
+The terrain sampler activates while the player is controlling a machine that
+carries the game's ground queries. It stands down with a log message if the
+executable signatures do not match rather than calling an unknown address.
+
+Capturing every machine, grading-stick record, and the full material ledger
+still needs additional supported loader hooks. Those fields remain accepted by
+the server and visible in demo mode, but are not claimed as complete native
+capture yet.
 
 ## Local development
 
