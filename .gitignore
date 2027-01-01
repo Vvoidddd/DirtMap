@@ -1,0 +1,10 @@
+node_modules
+dist
+.DS_Store
+*.log
+.vite
+coverage
+native/dirt_map_bridge/target
+release
+.cache
+native/*/target

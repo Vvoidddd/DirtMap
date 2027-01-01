@@ -1,0 +1,4 @@
+name = "Dirt Map Live"
+version = "0.2.0"
+loader = "4.1"
+events = ["tick"]
