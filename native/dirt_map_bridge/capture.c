@@ -34,11 +34,12 @@ int dm_read_game_string(uintptr_t string_address, char* output, int capacity) {
     }
 }
 
-int dm_call_ground_height(void* storage, uintptr_t call_address, float x, float z, float* output) {
+int dm_call_ground_height_v2(void* storage, uintptr_t call_address, double x, double z, double* output) {
     if (!storage || !call_address || !output) return 0;
-    typedef float (*height_fn)(void*, float*, float*);
+    typedef double (*height_fn)(void*, int, double*);
+    double point[3] = { x, 0.0, z };
     __try {
-        float result = ((height_fn)call_address)(storage, &x, &z);
+        double result = ((height_fn)call_address)(storage, 0, point);
         *output = result;
         return 1;
     } __except (EXCEPTION_EXECUTE_HANDLER) {

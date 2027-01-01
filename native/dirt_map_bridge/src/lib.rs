@@ -61,12 +61,12 @@ unsafe extern "C" {
         output: *mut c_char,
         capacity: c_int,
     ) -> c_int;
-    fn dm_call_ground_height(
+    fn dm_call_ground_height_v2(
         storage: *mut c_void,
         call_address: usize,
-        x: f32,
-        z: f32,
-        output: *mut f32,
+        x: f64,
+        z: f64,
+        output: *mut f64,
     ) -> c_int;
     fn dm_call_ground_material(
         output: *mut u8,
@@ -657,15 +657,16 @@ unsafe fn ground_height(
     if check == 0 || storage == 0 || call == 0 {
         return None;
     }
-    let mut value = 0f32;
-    let called = dm_call_ground_height(
+    let mut value = 0f64;
+    let called = dm_call_ground_height_v2(
         storage as *mut c_void,
         call,
-        x,
-        z,
+        x as f64,
+        z as f64,
         &mut value,
     );
-    (called != 0 && value.is_finite()).then_some(value)
+    (called != 0 && value.is_finite() && value.abs() < 10_000.0)
+        .then_some(value as f32)
 }
 
 unsafe fn ground_material(
