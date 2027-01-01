@@ -51,6 +51,19 @@ export type TerrainSample = Point & {
   height: number;
 };
 
+export type SiteJob = Point & {
+  id: string;
+  name: string;
+  sheet: number;
+  material: string;
+  width: number;
+  length: number;
+  yaw: number;
+  done: boolean;
+  progress: number;
+  updatedAt: number;
+};
+
 export type SiteTelemetry = {
   session: {
     id: string;
@@ -61,6 +74,7 @@ export type SiteTelemetry = {
   } | null;
   machines: Machine[];
   gradingSticks: GradingStick[];
+  jobs: SiteJob[];
   terrain: {
     originX: number;
     originZ: number;

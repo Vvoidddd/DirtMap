@@ -20,7 +20,8 @@ use winreg::RegKey;
 use zip::ZipArchive;
 
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
-const PAYLOAD: &[u8] = include_bytes!("../payload.zip");
+#[cfg(any(debug_assertions, test))]
+const EMBEDDED_PAYLOAD: &[u8] = include_bytes!("../payload.zip");
 const FONT_DISPLAY: &[u8] = include_bytes!("../assets/BarlowCondensed-SemiBold.ttf");
 const FONT_BODY: &[u8] = include_bytes!("../assets/IBMPlexSans.ttf");
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -47,6 +48,7 @@ struct InstallRecord {
     mod_directory: String,
     loader_path: String,
     loader_backup: Option<String>,
+    #[serde(default)]
     installed_loader_sha256: String,
     installed_at: String,
 }
@@ -853,7 +855,8 @@ fn install_payload(
     }
 
     progress(sender, context, 0.16, "Unpacking the bridge and local host");
-    let mut archive = ZipArchive::new(Cursor::new(PAYLOAD))
+    let payload = load_payload()?;
+    let mut archive = ZipArchive::new(Cursor::new(payload.as_slice()))
         .map_err(|error| format!("The embedded installer payload is invalid: {error}"))?;
     let total = archive.len().max(1);
     for index in 0..archive.len() {
@@ -935,7 +938,12 @@ fn remove_install(game: &Path) -> Result<(), String> {
     let loader = PathBuf::from(&record.loader_path);
     if loader.is_file() {
         let current_hash = file_sha256(&loader)?;
-        if current_hash.eq_ignore_ascii_case(&record.installed_loader_sha256) {
+        let expected_loader_hash = if record.installed_loader_sha256.is_empty() {
+            embedded_loader_sha256()?
+        } else {
+            record.installed_loader_sha256.clone()
+        };
+        if current_hash.eq_ignore_ascii_case(&expected_loader_hash) {
             if let Some(backup) = &record.loader_backup {
                 let backup = PathBuf::from(backup);
                 if backup.is_file() {
@@ -1014,6 +1022,41 @@ fn progress(
     context.request_repaint();
 }
 
+#[cfg(any(debug_assertions, test))]
+fn load_payload() -> Result<Vec<u8>, String> {
+    Ok(EMBEDDED_PAYLOAD.to_vec())
+}
+
+#[cfg(not(any(debug_assertions, test)))]
+fn load_payload() -> Result<Vec<u8>, String> {
+    const MARKER: &[u8; 8] = b"DMAPZIP1";
+    let executable = std::env::current_exe()
+        .map_err(|error| format!("Could not locate the installer payload: {error}"))?;
+    let bytes = fs::read(&executable)
+        .map_err(|error| format!("Could not read {}: {error}", executable.display()))?;
+    let marker = bytes
+        .windows(MARKER.len())
+        .rposition(|window| window == MARKER)
+        .ok_or_else(|| "The installer payload marker is missing.".to_string())?;
+    let size_start = marker + MARKER.len();
+    if size_start + 8 > bytes.len() {
+        return Err("The installer payload size is missing.".to_string());
+    }
+    let size = u64::from_le_bytes(
+        bytes[size_start..size_start + 8]
+            .try_into()
+            .map_err(|_| "The installer payload size is invalid.".to_string())?,
+    ) as usize;
+    let start = size_start + 8;
+    let end = start
+        .checked_add(size)
+        .ok_or_else(|| "The installer payload is too large.".to_string())?;
+    if end != bytes.len() {
+        return Err("The installer payload is truncated or has trailing data.".to_string());
+    }
+    Ok(bytes[start..end].to_vec())
+}
+
 fn file_sha256(path: &Path) -> Result<String, String> {
     let mut file = File::open(path)
         .map_err(|error| format!("Could not read {}: {error}", path.display()))?;
@@ -1023,6 +1066,27 @@ fn file_sha256(path: &Path) -> Result<String, String> {
         let count = file
             .read(&mut buffer)
             .map_err(|error| format!("Could not read {}: {error}", path.display()))?;
+        if count == 0 {
+            break;
+        }
+        hasher.update(&buffer[..count]);
+    }
+    Ok(format!("{:x}", hasher.finalize()))
+}
+
+fn embedded_loader_sha256() -> Result<String, String> {
+    let payload = load_payload()?;
+    let mut archive = ZipArchive::new(Cursor::new(payload.as_slice()))
+        .map_err(|error| format!("Could not inspect the embedded loader: {error}"))?;
+    let mut loader = archive
+        .by_name("version.dll")
+        .map_err(|error| format!("The embedded loader is missing: {error}"))?;
+    let mut hasher = Sha256::new();
+    let mut buffer = [0u8; 64 * 1024];
+    loop {
+        let count = loader
+            .read(&mut buffer)
+            .map_err(|error| format!("Could not read the embedded loader: {error}"))?;
         if count == 0 {
             break;
         }
@@ -1071,6 +1135,13 @@ fn now_string() -> String {
 }
 
 fn main() -> eframe::Result {
+    let arguments = std::env::args().collect::<Vec<_>>();
+    if arguments.get(1).map(String::as_str) == Some("--silent-remove") {
+        if let Some(game) = arguments.get(2) {
+            let _ = remove_install(Path::new(game));
+            return Ok(());
+        }
+    }
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([920.0, 620.0])
@@ -1158,6 +1229,12 @@ mod tests {
         let record = install_payload(&root, &sender, &context).unwrap();
         assert!(root.join("version.dll").is_file());
         assert!(root.join("mods/dirt_map_bridge/mod.toml").is_file());
+        assert!(root
+            .join("mods/dirt_map_bridge/dirt_map_bootstrap.dll")
+            .is_file());
+        assert!(root
+            .join("mods/dirt_map_bridge/docs/seed/dirt_map_bridge.dll")
+            .is_file());
         assert!(root.join("mods/dirt_map_bridge/docs/runtime/node.exe").is_file());
         assert!(root.join("DirtMapInstall/DirtMap-Setup.exe").is_file());
         assert_eq!(record.version, APP_VERSION);

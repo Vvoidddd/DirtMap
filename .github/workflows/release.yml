@@ -30,6 +30,8 @@ jobs:
           npm run typecheck
           npm run lint
           npm test
+          cargo test --manifest-path native/dirt_map_bootstrap/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Build single-file installer
         run: |

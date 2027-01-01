@@ -16,11 +16,13 @@ import {
 import { PIN_TYPES } from "../lib/project";
 import {
   bearing,
+  clamp,
   clampCamera,
   distance,
   fitCamera,
   formatCoordinates,
   formatDistance,
+  MAX_ZOOM,
   pointerToCanvasPoint,
   scaleBar,
   screenToWorld,
@@ -39,6 +41,7 @@ import type {
   SiteTelemetry,
   SitePin,
   SiteSettings,
+  SiteJob,
   TerrainSample,
   Tool,
   Viewport,
@@ -55,6 +58,9 @@ type MapCanvasProps = {
   measurePoints: Point[];
   cursor: Point | null;
   telemetry: SiteTelemetry;
+  showJobs: boolean;
+  selectedJobId: string | null;
+  focusJob: { id: string; nonce: number } | null;
   camera: Camera;
   onCameraChange: (camera: Camera) => void;
   onSelectPlayer: (id: string | null) => void;
@@ -557,6 +563,55 @@ function drawGradingStick(
   context.restore();
 }
 
+function drawJobArea(
+  context: CanvasRenderingContext2D,
+  job: SiteJob,
+  screen: ScreenPoint,
+  zoom: number,
+  selected: boolean,
+) {
+  const width = Math.max(8, job.width * zoom);
+  const length = Math.max(8, job.length * zoom);
+  const color = job.done ? "#8fb56d" : "#f2a93b";
+  context.save();
+  context.translate(screen.x, screen.y);
+  context.rotate((job.yaw * Math.PI) / 180);
+  context.fillStyle = job.done
+    ? selected
+      ? "rgba(143, 181, 109, 0.25)"
+      : "rgba(143, 181, 109, 0.13)"
+    : selected
+      ? "rgba(242, 169, 59, 0.28)"
+      : "rgba(242, 169, 59, 0.14)";
+  roundedRect(context, -width / 2, -length / 2, width, length, 2);
+  context.fill();
+  context.setLineDash(selected ? [] : [7, 5]);
+  context.strokeStyle = color;
+  context.lineWidth = selected ? 2.5 : 1.5;
+  context.stroke();
+  context.setLineDash([]);
+  context.restore();
+
+  const label = `${job.sheet}. ${job.name}`;
+  context.save();
+  context.font = `700 ${selected ? 12 : 11}px "IBM Plex Sans", sans-serif`;
+  const labelWidth = Math.min(240, context.measureText(label).width + 28);
+  const labelX = screen.x - width / 2;
+  const labelY = screen.y - Math.max(length, 14) / 2 - 27;
+  context.fillStyle = selected ? "#f7f3e5" : "rgba(22, 27, 22, 0.9)";
+  roundedRect(context, labelX, labelY, labelWidth, 23, 3);
+  context.fill();
+  context.fillStyle = selected ? "#171b17" : color;
+  context.beginPath();
+  context.arc(labelX + 11, labelY + 11.5, 4, 0, Math.PI * 2);
+  context.fill();
+  context.fillStyle = selected ? "#171b17" : "#f1eedf";
+  context.textAlign = "left";
+  context.textBaseline = "middle";
+  context.fillText(label, labelX + 20, labelY + 11.5);
+  context.restore();
+}
+
 export function MapCanvas({
   site,
   players,
@@ -568,6 +623,9 @@ export function MapCanvas({
   measurePoints,
   cursor,
   telemetry,
+  showJobs,
+  selectedJobId,
+  focusJob,
   camera,
   onCameraChange,
   onSelectPlayer,
@@ -612,6 +670,21 @@ export function MapCanvas({
       onCameraChange(fitCamera(site.width, site.height, viewport, 60));
     }
   }, [onCameraChange, site.height, site.width, viewport]);
+
+  useEffect(() => {
+    if (!focusJob || !viewport.width || !viewport.height) return;
+    const job = telemetry.jobs.find((candidate) => candidate.id === focusJob.id);
+    if (!job) return;
+    const zoom = clamp(
+      Math.min(
+        (viewport.width - 190) / Math.max(job.width, 8),
+        (viewport.height - 190) / Math.max(job.length, 8),
+      ) * 0.72,
+      2,
+      MAX_ZOOM,
+    );
+    onCameraChange({ x: job.x, z: job.z, zoom });
+  }, [focusJob, onCameraChange, telemetry.jobs, viewport]);
 
   useEffect(() => {
     if (!site.backgroundDataUrl) {
@@ -829,6 +902,29 @@ export function MapCanvas({
     });
     context.restore();
 
+    if (showJobs) {
+      telemetry.jobs.forEach((job) => {
+        const screen = worldToScreen(job, camera, viewport);
+        const extent =
+          Math.hypot(job.width, job.length) * camera.zoom * 0.65 + 280;
+        if (
+          screen.x < -extent ||
+          screen.y < -extent ||
+          screen.x > viewport.width + extent ||
+          screen.y > viewport.height + extent
+        ) {
+          return;
+        }
+        drawJobArea(
+          context,
+          job,
+          screen,
+          camera.zoom,
+          job.id === selectedJobId,
+        );
+      });
+    }
+
     // Drive line from the current player to a selected crew member.
     const selectedPlayer = players.find((player) => player.id === selectedPlayerId);
     if (selfPlayer && selectedPlayer && selectedPlayer.id !== selfPlayer.id) {
@@ -970,7 +1066,9 @@ export function MapCanvas({
     players,
     selectedPinId,
     selectedPlayerId,
+    selectedJobId,
     selfPlayer,
+    showJobs,
     site,
     telemetry,
     terrainRasterRevision,

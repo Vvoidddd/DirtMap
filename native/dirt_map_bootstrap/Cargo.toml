@@ -1,0 +1,27 @@
+[package]
+name = "dirt-map-bootstrap"
+version = "0.5.0"
+edition = "2021"
+description = "Stable Dirt Map loader and user-space auto updater"
+
+[lib]
+name = "dirt_map_bootstrap"
+crate-type = ["cdylib"]
+
+[dependencies]
+serde_json = "1"
+ureq = { version = "2.12", features = ["json"] }
+zip = { version = "2.2", default-features = false, features = ["deflate"] }
+windows-sys = { version = "0.52", features = [
+  "Win32_Foundation",
+  "Win32_System_Environment",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Threading"
+] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

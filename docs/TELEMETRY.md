@@ -11,7 +11,7 @@ sender. Coordinates are site meters.
     "id": "map-session-id",
     "mapName": "North quarry",
     "gameBuild": 27535554,
-    "modVersion": "0.4.0"
+    "modVersion": "0.5.0"
   },
   "players": [
     {
@@ -34,6 +34,21 @@ sender. Coordinates are site meters.
       "heading": 90,
       "speed": 1.8,
       "driverId": "player-1"
+    }
+  ],
+  "jobs": [
+    {
+      "id": "job-1",
+      "name": "Level the car park",
+      "sheet": 1,
+      "material": "dirt",
+      "x": 610,
+      "z": 420,
+      "width": 60,
+      "length": 26,
+      "yaw": 18,
+      "done": false,
+      "progress": 0.35
     }
   ],
   "gradingSticks": [
@@ -99,6 +114,7 @@ only.
 - players: 64
 - machines: 128
 - grading sticks: 64
+- mission records: 128
 - terrain changes: 5,000 per request, 50,000 retained
 - surface samples: 5,000 per request, 70,000 retained
 - terrain grid dimensions: 4,096 cells each

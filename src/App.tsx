@@ -3,6 +3,8 @@ import {
   CircleHelp,
   Copy,
   Download,
+  Eye,
+  EyeOff,
   ImagePlus,
   LocateFixed,
   MapPinPlus,
@@ -133,6 +135,11 @@ export default function App() {
   const [activePinType, setActivePinType] = useState<PinType>("stockpile");
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
   const [selectedPinId, setSelectedPinId] = useState<string | null>(null);
+  const [showJobAreas, setShowJobAreas] = useState(true);
+  const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
+  const [focusJob, setFocusJob] = useState<{ id: string; nonce: number } | null>(
+    null,
+  );
   const [measurePoints, setMeasurePoints] = useState<Point[]>([]);
   const [cursor, setCursor] = useState<Point | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
@@ -181,6 +188,9 @@ export default function App() {
             ? height
             : current.site.height,
       },
+      pins: current.pins.filter(
+        (pin) => !["pin-start", "pin-staging", "pin-job"].includes(pin.id),
+      ),
       updatedAt: Date.now(),
     }));
   }, [status, telemetry.session, telemetry.terrain]);
@@ -667,6 +677,9 @@ export default function App() {
             onPlaceSelf={placeSelf}
             onCursorChange={setCursor}
             activePinType={activePinType}
+            showJobs={showJobAreas}
+            selectedJobId={selectedJobId}
+            focusJob={focusJob}
           />
 
           {measurement && (
@@ -863,6 +876,78 @@ export default function App() {
                   <button type="button" onClick={() => setHelpOpen(true)}>
                     View the position feed
                   </button>
+                </div>
+              )}
+            </section>
+
+            <section className="panel-section jobs-section">
+              <div className="section-heading">
+                <div>
+                  <h2>Mission areas</h2>
+                  <p>Fit a work area, then zoom into its corners</p>
+                </div>
+                <button
+                  className={`jobs-visibility ${showJobAreas ? "active" : ""}`}
+                  type="button"
+                  onClick={() => setShowJobAreas((visible) => !visible)}
+                  aria-pressed={showJobAreas}
+                  aria-label={showJobAreas ? "Hide mission areas" : "Show mission areas"}
+                  title={showJobAreas ? "Hide mission areas" : "Show mission areas"}
+                >
+                  {showJobAreas ? (
+                    <Eye size={17} aria-hidden="true" />
+                  ) : (
+                    <EyeOff size={17} aria-hidden="true" />
+                  )}
+                  <span>{showJobAreas ? "Showing" : "Hidden"}</span>
+                </button>
+              </div>
+
+              {telemetry.jobs.length === 0 ? (
+                <div className="empty-state compact">
+                  <strong>No mission records yet</strong>
+                  <p>
+                    Job areas will appear when the game supplies its active site
+                    mission list.
+                  </p>
+                </div>
+              ) : (
+                <div className="job-list">
+                  {telemetry.jobs.map((job) => {
+                    const active = selectedJobId === job.id;
+                    return (
+                      <button
+                        key={job.id}
+                        type="button"
+                        className={`${active ? "active" : ""} ${
+                          job.done ? "done" : ""
+                        }`}
+                        onClick={() => {
+                          setSelectedJobId(job.id);
+                          setShowJobAreas(true);
+                          setTool("select");
+                          setFocusJob({ id: job.id, nonce: Date.now() });
+                        }}
+                        aria-pressed={active}
+                      >
+                        <span className="job-sheet">{job.sheet}</span>
+                        <span className="job-copy">
+                          <strong>{job.name}</strong>
+                          <small>
+                            {job.material || "work area"} ·{" "}
+                            {job.width.toFixed(0)} × {job.length.toFixed(0)} m
+                          </small>
+                          <i>
+                            <b style={{ width: `${Math.round(job.progress * 100)}%` }} />
+                          </i>
+                        </span>
+                        <span className="job-focus">
+                          <LocateFixed size={16} aria-hidden="true" />
+                          Fit
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </section>

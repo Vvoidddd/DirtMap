@@ -1134,6 +1134,139 @@ button:disabled {
   font-weight: 630;
 }
 
+.jobs-visibility {
+  display: inline-flex;
+  align-items: center;
+  height: 29px;
+  padding: 0 8px;
+  gap: 6px;
+  color: var(--muted);
+  background: #1a1f1a;
+  border: 1px solid #3d463a;
+  border-radius: 2px;
+  cursor: pointer;
+  font-size: 9px;
+  font-weight: 630;
+}
+
+.jobs-visibility.active {
+  color: #dceabb;
+  border-color: rgba(168, 197, 122, 0.45);
+  background: rgba(168, 197, 122, 0.1);
+}
+
+.job-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.job-list > button {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) 42px;
+  align-items: center;
+  width: 100%;
+  min-height: 55px;
+  padding: 6px 7px;
+  gap: 9px;
+  color: inherit;
+  background: #1a1f1a;
+  border: 1px solid #343d32;
+  border-radius: 3px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.job-list > button:hover {
+  background: #293027;
+  border-color: #4b5547;
+}
+
+.job-list > button.active {
+  background: #343b2f;
+  border-color: var(--amber);
+  box-shadow: inset 3px 0 0 var(--amber);
+}
+
+.job-list > button.done .job-sheet {
+  color: #182015;
+  background: var(--sage);
+  border-color: #182015;
+}
+
+.job-sheet {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  color: #1b1d18;
+  background: var(--amber);
+  border: 2px solid #171b17;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #555c4e;
+  font-family: "Barlow Condensed", sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.job-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.job-copy strong {
+  overflow: hidden;
+  font-size: 11px;
+  font-weight: 610;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.job-copy small {
+  margin-top: 1px;
+  overflow: hidden;
+  color: var(--faint);
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.job-copy i {
+  display: block;
+  height: 3px;
+  margin-top: 5px;
+  overflow: hidden;
+  background: #30372e;
+  border-radius: 3px;
+}
+
+.job-copy i b {
+  display: block;
+  height: 100%;
+  background: var(--amber);
+}
+
+.job-list > button.done .job-copy i b {
+  background: var(--sage);
+}
+
+.job-focus {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  gap: 1px;
+  color: var(--faint);
+  font-size: 8px;
+  font-weight: 620;
+  text-transform: uppercase;
+}
+
+.job-list > button:hover .job-focus,
+.job-list > button.active .job-focus {
+  color: var(--amber);
+}
+
 .round-add {
   width: 29px;
   height: 29px;

@@ -44,6 +44,10 @@ static START: OnceLock<Instant> = OnceLock::new();
 static TERRAIN: Mutex<Option<TerrainState>> = Mutex::new(None);
 static TERRAIN_SAMPLES_OUT: Mutex<Vec<TerrainSampleOut>> = Mutex::new(Vec::new());
 static TERRAIN_CHANGES_OUT: Mutex<Vec<TerrainChangeOut>> = Mutex::new(Vec::new());
+static JOBS_OUT: Mutex<Vec<JobOut>> = Mutex::new(Vec::new());
+static JOBS_SUPPORTED: AtomicBool = AtomicBool::new(false);
+static JOB_TICK: AtomicU64 = AtomicU64::new(0);
+static CODE_RANGES: OnceLock<Vec<(usize, usize)>> = OnceLock::new();
 
 #[repr(C)]
 struct MlApi {
@@ -68,6 +72,15 @@ struct MlApi {
         Option<unsafe extern "system" fn(usize, *mut [f64; 3]) -> c_int>,
     machine_name:
         Option<unsafe extern "system" fn(usize, *mut c_char, c_int) -> c_int>,
+    hook_call: *const c_void,
+    game_id: *const c_char,
+    game_version: *const c_char,
+    steam_branch: *const c_char,
+    engine: c_int,
+    luau: *const c_void,
+    luau_function: *const c_void,
+    session: *const c_void,
+    simulator: *const c_void,
 }
 
 #[derive(Clone)]
@@ -115,6 +128,21 @@ struct TerrainChangeOut {
     cut: f32,
     fill: f32,
     delta_height: f32,
+}
+
+#[derive(Clone)]
+struct JobOut {
+    id: String,
+    name: String,
+    sheet: i64,
+    material: String,
+    x: f32,
+    z: f32,
+    width: f32,
+    length: f32,
+    yaw: f32,
+    done: bool,
+    progress: f32,
 }
 
 #[repr(C)]
@@ -206,17 +234,23 @@ fn bind_loader() -> Option<&'static MlApi> {
 }
 
 fn log(root: &Path, message: &str) {
+    let log_root = std::env::var_os("DIRT_MAP_LOG_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| root.to_path_buf());
+    let _ = fs::create_dir_all(&log_root);
     if let Ok(mut file) = OpenOptions::new()
         .create(true)
         .append(true)
-        .open(root.join("dirt_map_bridge.log"))
+        .open(log_root.join("dirt_map_bridge.log"))
     {
         let _ = writeln!(file, "{message}");
     }
 }
 
 fn launch_host(root: &Path) -> Result<(), String> {
-    let bundled = root.join("docs").join("runtime");
+    let bundled = std::env::var_os("DIRT_MAP_RUNTIME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| root.join("docs").join("runtime"));
     let node = bundled.join("node.exe");
     let server = bundled.join("server").join("index.mjs");
     if !node.is_file() {
@@ -489,6 +523,36 @@ fn scan_terrain_functions(game_base: usize) -> Option<TerrainFns> {
     })
 }
 
+fn find_site_terrain_carrier(site: usize) -> Option<usize> {
+    // Dirt Town 0.2.0 staging5: the documented Loader machine-list offset.
+    const MACHINES_OFFSET: usize = 0x11820;
+    let (pointer, count) = unsafe { counted_list(site, MACHINES_OFFSET) };
+    if pointer == 0 || count == 0 {
+        return None;
+    }
+    let guard = TERRAIN.lock().ok()?;
+    let functions = guard.as_ref()?.functions;
+    let ranges = CODE_RANGES.get()?;
+    for index in 0..count {
+        let Some(machine) = (unsafe { read_value::<usize>(pointer + index * 8) }) else {
+            continue;
+        };
+        if machine < 0x10000 {
+            continue;
+        }
+        let valid = unsafe {
+            read_value::<usize>(machine + functions.height_check).unwrap_or(0) != 0
+                && read_value::<usize>(machine + functions.height_store).unwrap_or(0) != 0
+                && read_value::<usize>(machine + functions.height_call)
+                    .is_some_and(|address| ranges.iter().any(|(base, size)| address >= *base && address < base + size))
+        };
+        if valid {
+            return Some(machine);
+        }
+    }
+    None
+}
+
 unsafe fn ground_height(
     machine: usize,
     functions: &TerrainFns,
@@ -567,6 +631,120 @@ unsafe fn ground_material(
         format!("material_{material_id}")
     } else {
         value
+    }
+}
+
+unsafe fn game_string(address: usize) -> String {
+    let Some(pointer) = read_value::<usize>(address) else {
+        return String::new();
+    };
+    let Some(length) = read_value::<usize>(address + 8) else {
+        return String::new();
+    };
+    if pointer < 0x10000 || length == 0 || length > 400 {
+        return String::new();
+    }
+    let bytes = std::slice::from_raw_parts(pointer as *const u8, length);
+    String::from_utf8_lossy(bytes).trim().to_string()
+}
+
+unsafe fn counted_list(site: usize, offset: usize) -> (usize, usize) {
+    let Some(pointer) = read_value::<usize>(site + offset) else {
+        return (0, 0);
+    };
+    let Some(count) = read_value::<u64>(site + offset + 8) else {
+        return (0, 0);
+    };
+    if pointer < 0x10000 || count > 256 {
+        (0, 0)
+    } else {
+        (pointer, count as usize)
+    }
+}
+
+unsafe fn sample_jobs(site: usize) {
+    // Dirt Town 0.2.0 staging5 (d92831bb5c11). These are the same verified
+    // offsets the public Mod Loader uses for its documented world.jobs() API.
+    const TASKS_OFFSET: usize = 0x40e8;
+    const MISSION_POINTER: usize = 0x0ae8;
+    const STATES_FROM_MISSION: usize = 0x01e0;
+    const DONE_FROM_MISSION: usize = 0x0128;
+    const TASK_STRIDE: usize = 0x0168;
+    const STATE_STRIDE: usize = 0x00a0;
+    const DONE_STRIDE: usize = 0x0014;
+    const AREA_OFFSET: usize = 0x00c8;
+
+    let (tasks_pointer, task_count) = counted_list(site, TASKS_OFFSET);
+    if tasks_pointer == 0 || task_count == 0 {
+        if let Ok(mut jobs) = JOBS_OUT.lock() {
+            jobs.clear();
+        }
+        return;
+    }
+    let mission = read_value::<usize>(site + MISSION_POINTER).unwrap_or(0);
+    let (states_pointer, state_count) = if mission >= 0x10000 {
+        let pointer =
+            read_value::<usize>(mission + STATES_FROM_MISSION).unwrap_or(0);
+        let count =
+            read_value::<u64>(mission + STATES_FROM_MISSION + 8).unwrap_or(0);
+        (pointer, count as usize)
+    } else {
+        (0, 0)
+    };
+    let (done_pointer, done_count) = if mission >= 0x10000 {
+        let pointer =
+            read_value::<usize>(mission + DONE_FROM_MISSION).unwrap_or(0);
+        let count =
+            read_value::<u64>(mission + DONE_FROM_MISSION + 8).unwrap_or(0);
+        (pointer, count as usize)
+    } else {
+        (0, 0)
+    };
+
+    let mut jobs = Vec::with_capacity(task_count.min(256));
+    for index in 0..task_count.min(256) {
+        let task = tasks_pointer + index * TASK_STRIDE;
+        let Some(area) = read_value::<[f32; 6]>(task + AREA_OFFSET) else {
+            break;
+        };
+        if !area.iter().all(|value| value.is_finite()) {
+            continue;
+        }
+        let mut done = false;
+        let mut progress = 0f32;
+        if index < state_count && states_pointer >= 0x10000 {
+            let state = states_pointer + index * STATE_STRIDE;
+            done = read_value::<u8>(state).unwrap_or(0) != 0;
+            progress = read_value::<f32>(state + 4).unwrap_or(0.0).clamp(0.0, 1.0);
+        }
+        if index < done_count && done_pointer >= 0x10000 {
+            let record = done_pointer + index * DONE_STRIDE;
+            done = read_value::<i32>(record).unwrap_or(-1) >= 0;
+        }
+        let name = game_string(task + 8);
+        if name.is_empty() {
+            continue;
+        }
+        let sheet_text = game_string(task + 0x28);
+        let sheet = sheet_text
+            .parse::<i64>()
+            .unwrap_or(index as i64 + 1);
+        jobs.push(JobOut {
+            id: format!("job-{}", sheet),
+            name,
+            sheet,
+            material: game_string(task + 0x88),
+            x: area[0] + 512.0,
+            z: 512.0 - area[1],
+            width: area[2],
+            length: area[3],
+            yaw: ((-area[4]) % 360.0 + 360.0) % 360.0,
+            done,
+            progress,
+        });
+    }
+    if let Ok(mut output) = JOBS_OUT.lock() {
+        *output = jobs;
     }
 }
 
@@ -710,12 +888,25 @@ unsafe extern "system" fn on_tick(site: usize) {
     }
 
     LAST_TICK_MS.store(elapsed_ms(), Ordering::Relaxed);
-    if controlled_object != 0
+    if JOBS_SUPPORTED.load(Ordering::Relaxed) {
+        let tick = JOB_TICK.fetch_add(1, Ordering::Relaxed) + 1;
+        if tick % 30 == 0 {
+            sample_jobs(site);
+        }
+    }
+    let terrain_machine = if controlled_object != 0
         && machine
             .as_deref()
             .is_some_and(|name| !name.eq_ignore_ascii_case("walker"))
     {
-        sample_terrain(controlled_object, site);
+        Some(controlled_object)
+    } else if JOBS_SUPPORTED.load(Ordering::Relaxed) {
+        find_site_terrain_carrier(site)
+    } else {
+        None
+    };
+    if let Some(terrain_machine) = terrain_machine {
+        sample_terrain(terrain_machine, site);
     }
     if let Ok(mut latest) = LATEST.lock() {
         *latest = Some(PlayerSample {
@@ -752,6 +943,7 @@ fn sample_json(
     terrain_samples: &[TerrainSampleOut],
     terrain_changes: &[TerrainChangeOut],
     terrain_revision: u64,
+    jobs: &[JobOut],
 ) -> String {
     // Game coordinates are centered around their site origin, with X east
     // and Z north. Map space is 0..1024 with Z increasing south.
@@ -793,9 +985,30 @@ fn sample_json(
         })
         .collect::<Vec<_>>()
         .join(",");
+    let jobs = jobs
+        .iter()
+        .map(|job| {
+            format!(
+                "{{\"id\":\"{}\",\"name\":\"{}\",\"sheet\":{},\"material\":\"{}\",\"x\":{:.2},\"z\":{:.2},\"width\":{:.2},\"length\":{:.2},\"yaw\":{:.2},\"done\":{},\"progress\":{:.3}}}",
+                job.id,
+                job.name.replace('"', ""),
+                job.sheet,
+                job.material.replace('"', ""),
+                job.x,
+                job.z,
+                job.width,
+                job.length,
+                job.yaw,
+                job.done,
+                job.progress
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(",");
     format!(
-        "{{\"session\":{{\"id\":\"dirt-town-{:x}\",\"mapName\":\"Dirt Town live map\",\"gameBuild\":0,\"modVersion\":\"0.4.0\"}},\"players\":[{{\"id\":\"local-player\",\"name\":\"You\",\"x\":{map_x},\"z\":{map_z},\"heading\":0,\"isSelf\":true}}],\"terrain\":{{\"originX\":0,\"originZ\":0,\"cellSize\":{:.0},\"width\":128,\"height\":128,\"revision\":{},\"samples\":[{}],\"changes\":[{}]}}{machine}}}",
+        "{{\"session\":{{\"id\":\"dirt-town-{:x}\",\"mapName\":\"Dirt Town live map\",\"gameBuild\":0,\"modVersion\":\"0.5.0\"}},\"players\":[{{\"id\":\"local-player\",\"name\":\"You\",\"x\":{map_x},\"z\":{map_z},\"heading\":0,\"isSelf\":true}}],\"jobs\":[{}],\"terrain\":{{\"originX\":0,\"originZ\":0,\"cellSize\":{:.0},\"width\":128,\"height\":128,\"revision\":{},\"samples\":[{}],\"changes\":[{}]}}{machine}}}",
         sample.site,
+        jobs,
         TERRAIN_STEP,
         terrain_revision,
         samples,
@@ -835,6 +1048,10 @@ fn worker(root: PathBuf) {
                 .ok()
                 .and_then(|terrain| terrain.as_ref().map(|state| state.revision))
                 .unwrap_or(0);
+            let jobs = JOBS_OUT
+                .lock()
+                .map(|jobs| jobs.clone())
+                .unwrap_or_default();
             if terrain_samples.is_empty()
                 && terrain_changes.is_empty()
                 && now.saturating_sub(last_post_ms) < 900
@@ -846,6 +1063,7 @@ fn worker(root: PathBuf) {
                 &terrain_samples,
                 &terrain_changes,
                 terrain_revision,
+                &jobs,
             ));
             last_post_ms = now;
         }
@@ -874,7 +1092,19 @@ fn initialise() {
         return;
     };
     let _ = API.set(api as *const MlApi as usize);
+    let game_id = if api.game_id.is_null() {
+        None
+    } else {
+        unsafe { CStr::from_ptr(api.game_id).to_str().ok() }
+    };
+    if game_id == Some("d92831bb5c11") {
+        JOBS_SUPPORTED.store(true, Ordering::Relaxed);
+        log(&root, "mission-area capture enabled for Dirt Town d92831bb5c11");
+    } else {
+        log(&root, "mission-area capture stood down on an unknown game build");
+    }
     if let Some(functions) = scan_terrain_functions(api.game as usize) {
+        let _ = CODE_RANGES.set(executable_sections(api.game as usize));
         if let Ok(mut terrain) = TERRAIN.lock() {
             *terrain = Some(TerrainState {
                 functions,

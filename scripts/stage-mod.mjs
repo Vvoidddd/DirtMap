@@ -6,6 +6,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const stage = resolve(root, "release", "dirt_map_bridge");
 const packageRoot = resolve(stage, "mods", "dirt_map_bridge");
 const runtime = resolve(packageRoot, "docs", "runtime");
+const seed = resolve(packageRoot, "docs", "seed");
 const dll = resolve(
   root,
   "native",
@@ -14,10 +15,19 @@ const dll = resolve(
   "release",
   "dirt_map_bridge.dll",
 );
+const bootstrapDll = resolve(
+  root,
+  "native",
+  "dirt_map_bootstrap",
+  "target",
+  "release",
+  "dirt_map_bootstrap.dll",
+);
 const dist = resolve(root, "dist");
 
 for (const required of [
   dll,
+  bootstrapDll,
   dist,
   resolve(root, "mod", "dirt_map_bridge", "mod.toml"),
   resolve(root, "server", "index.mjs"),
@@ -29,9 +39,11 @@ for (const required of [
 
 rmSync(stage, { recursive: true, force: true });
 mkdirSync(resolve(runtime, "server"), { recursive: true });
+mkdirSync(seed, { recursive: true });
 
 cpSync(resolve(root, "mod", "dirt_map_bridge"), packageRoot, { recursive: true });
-cpSync(dll, resolve(packageRoot, "dirt_map_bridge.dll"));
+cpSync(bootstrapDll, resolve(packageRoot, "dirt_map_bootstrap.dll"));
+cpSync(dll, resolve(seed, "dirt_map_bridge.dll"));
 cpSync(process.execPath, resolve(runtime, "node.exe"));
 cpSync(resolve(root, "server", "index.mjs"), resolve(runtime, "server", "index.mjs"));
 cpSync(dist, resolve(runtime, "dist"), { recursive: true });

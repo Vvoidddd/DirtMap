@@ -1,7 +1,7 @@
 {
   "name": "dirt-map",
   "private": true,
-  "version": "0.4.0",
+  "version": "0.5.0",
   "type": "module",
   "scripts": {
     "dev": "concurrently -k -n API,WEB -c yellow,cyan \"node --watch server/index.mjs\" \"vite --host 0.0.0.0\"",
@@ -12,7 +12,7 @@
     "test:watch": "vitest",
     "typecheck": "tsc -b --pretty false",
     "lint": "eslint .",
-    "native:build": "cargo build --release --manifest-path native/dirt_map_bridge/Cargo.toml",
+    "native:build": "cargo build --release --manifest-path native/dirt_map_bridge/Cargo.toml && cargo build --release --manifest-path native/dirt_map_bootstrap/Cargo.toml",
     "stage:mod": "node scripts/stage-mod.mjs",
     "package:mod": "npm run build && npm run native:build && npm run stage:mod && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-mod.ps1",
     "package:release": "npm run build && npm run native:build && npm run stage:mod && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-release.ps1",

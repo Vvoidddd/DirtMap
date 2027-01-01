@@ -46,6 +46,19 @@ On launch the bridge:
 6. stops the live session and returns the page to waiting when ticks stop;
 7. exits the host when the Dirt Town process exits.
 
+### Automatic updates
+
+The DLL loaded directly by Mod Loader is a stable bootstrap. At each game
+start it loads the currently selected bridge and runtime from
+`%LOCALAPPDATA%\DirtMap`. It then checks the latest GitHub release in the
+background.
+
+When a newer release exists, it verifies and extracts the installer's appended
+runtime payload into a versioned user-space folder and switches `current.txt`.
+The new version starts on the next Dirt Town launch. This requires no
+administrator prompt and never attempts to replace a DLL Windows has already
+loaded.
+
 The bridge uses Plugin SDK API v5 and does not patch game code. It remains
 inactive when the loader API is absent. The terrain sampler verifies the
 public loader's executable signatures before using the game's ground-query
@@ -63,10 +76,16 @@ The terrain sampler activates while the player is controlling a machine that
 carries the game's ground queries. It stands down with a log message if the
 executable signatures do not match rather than calling an unknown address.
 
-Capturing every machine, grading-stick record, and the full material ledger
-still needs additional supported loader hooks. Those fields remain accepted by
-the server and visible in demo mode, but are not claimed as complete native
-capture yet.
+Mission areas are read from the game's job-task and state records for Dirt
+Town `d92831bb5c11`. The map shows each rotated area, completion/progress,
+material and sheet number. Mission areas have a visibility toggle and a Fit
+button that centers and zooms the rectangle so its corners can be inspected for
+grading-stick placement.
+
+Capturing every machine, every grading-stick record, and the full material
+ledger still needs additional supported loader hooks. Those fields remain
+accepted by the server and visible in demo mode, but are not claimed as
+complete native capture yet.
 
 ## Local development
 

@@ -15,6 +15,7 @@ const MAX_BODY_BYTES = 2_000_000;
 const MAX_PLAYERS = 64;
 const MAX_MACHINES = 128;
 const MAX_STICKS = 64;
+const MAX_JOBS = 128;
 const MAX_TERRAIN_CHANGES = 50_000;
 const MAX_TERRAIN_UPDATES_PER_REQUEST = 5_000;
 const MAX_TERRAIN_SAMPLES = 70_000;
@@ -49,6 +50,8 @@ const players = new Map();
 const machines = new Map();
 /** @type {Map<string, any>} */
 const gradingSticks = new Map();
+/** @type {Map<string, any>} */
+const jobs = new Map();
 /** @type {Map<string, any>} */
 const terrainChanges = new Map();
 const terrainSamples = new Map();
@@ -114,6 +117,7 @@ function snapshot() {
       gradingSticks: [...gradingSticks.values()].sort((a, b) =>
         a.label.localeCompare(b.label),
       ),
+      jobs: [...jobs.values()].sort((a, b) => a.sheet - b.sheet),
       terrain: {
         ...terrainMeta,
         changes: [...terrainChanges.values()],
@@ -332,10 +336,34 @@ function cleanLedger(value) {
   return result;
 }
 
+function cleanJob(value, index) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const id = cleanId(value.id) || `job-${index}`;
+  const required = ["x", "z", "width", "length"];
+  if (required.some((key) => typeof value[key] !== "number" || !Number.isFinite(value[key]))) {
+    return null;
+  }
+  return {
+    id,
+    name: cleanText(value.name, `Job ${index + 1}`, 120),
+    sheet: Math.max(1, Math.trunc(finiteNumber(value.sheet, index + 1, 1, MAX_JOBS))),
+    material: cleanText(value.material, "", 40),
+    x: value.x,
+    z: value.z,
+    width: finiteNumber(value.width, 0, 0.1, 10_000),
+    length: finiteNumber(value.length, 0, 0.1, 10_000),
+    yaw: cleanHeading(value.yaw),
+    done: value.done === true,
+    progress: finiteNumber(value.progress, 0, 0, 1),
+    updatedAt: Date.now(),
+  };
+}
+
 function resetTelemetry(nextSession) {
   players.clear();
   machines.clear();
   gradingSticks.clear();
+  jobs.clear();
   terrainChanges.clear();
   terrainSamples.clear();
   terrainMeta = {
@@ -512,6 +540,7 @@ const server = createServer(async (request, response) => {
         ["players", players, cleanPlayer, MAX_PLAYERS],
         ["machines", machines, cleanMachine, MAX_MACHINES],
         ["gradingSticks", gradingSticks, cleanStick, MAX_STICKS],
+        ["jobs", jobs, cleanJob, MAX_JOBS],
       ];
       for (const [key, target, cleaner, limit] of collections) {
         if (body[key] === undefined) continue;
@@ -530,6 +559,7 @@ const server = createServer(async (request, response) => {
           });
           return;
         }
+        if (key === "jobs") target.clear();
         for (const item of cleaned) target.set(item.id, item);
         while (target.size > limit) target.delete(target.keys().next().value);
       }
@@ -615,6 +645,7 @@ const server = createServer(async (request, response) => {
           players: players.size,
           machines: machines.size,
           gradingSticks: gradingSticks.size,
+          jobs: jobs.size,
           terrainChanges: terrainChanges.size,
           terrainSamples: terrainSamples.size,
         },
