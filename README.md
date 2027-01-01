@@ -9,12 +9,14 @@ when a site starts, and returns to the waiting screen when the site unloads.
 ## GitHub release
 
 This project is distributed from GitHub, not Steam Workshop. The main download
-is `DirtMap-Setup.zip`. Its installer:
+is one file: `DirtMap-Setup.exe`. Double-click it; there is no ZIP to extract
+and no PowerShell command for players to run. Its custom Windows UI:
 
 - finds Dirt Town in the Steam library folders;
 - verifies and installs Dirt Town Mod Loader 4.1.9 beside `dirttown.exe`;
 - copies the self-contained Dirt Map mod into the game's `mods` folder;
-- installs an uninstaller and records the previous `version.dll`, if any;
+- copies an updater/remover into the game and records the previous
+  `version.dll`, if any;
 - refuses to change files while Dirt Town is running.
 
 The player launches Dirt Town normally. They never start a server script or
@@ -22,15 +24,16 @@ open a development URL. The loader starts the bridge, and only then does the
 bridge start its hidden local host and open the map page in the default
 browser.
 
-The self-install release contains:
+The installer embeds the complete payload as compressed executable resources:
 
 - a 64-bit bridge DLL;
 - the browser application;
 - the local HTTP/SSE host;
 - a portable Node runtime.
 
-`dirt-map-live-loader.zip` remains a developer/manual-loader alternative for
-people who already maintain their own Mod Loader installation.
+The GitHub workflow downloads loader v4.1.9, verifies its published SHA-256,
+stages the bridge and web application, then compiles all of it into the
+installer executable.
 
 On launch the bridge:
 
@@ -43,8 +46,10 @@ On launch the bridge:
 6. stops the live session and returns the page to waiting when ticks stop;
 7. exits the host when the Dirt Town process exits.
 
-The bridge uses Plugin SDK API v5 and does not patch game code or read private
-game structures. It will remain inactive when the loader API is absent.
+The bridge uses Plugin SDK API v5 and does not patch game code. It remains
+inactive when the loader API is absent. The terrain sampler verifies the
+public loader's executable signatures before using the game's ground-query
+functions and stands down on an unknown build.
 
 ### Native capture status
 
@@ -88,18 +93,17 @@ cargo build --release --manifest-path native/dirt_map_bridge/Cargo.toml
 Build the self-installing GitHub release:
 
 ```powershell
-npm run package:release
+npm run package:exe
 ```
 
-The output is `release/DirtMap-Setup.zip`.
+The output is the single file `release/DirtMap-Setup.exe`.
 
-Build the manual loader-only ZIP:
+The older script/zip builders remain available for development:
 
 ```powershell
+npm run package:release
 npm run package:mod
 ```
-
-The output is `release/dirt-map-live-loader.zip`.
 
 ## Telemetry host
 

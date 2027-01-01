@@ -31,20 +31,16 @@ jobs:
           npm run lint
           npm test
 
-      - name: Build installer and loader package
+      - name: Build single-file installer
         run: |
-          npm run package:release
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          npm run package:mod
+          npm run package:exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload workflow artifacts
         uses: actions/upload-artifact@v4
         with:
           name: DirtMap-Windows
-          path: |
-            release/DirtMap-Setup.zip
-            release/dirt-map-live-loader.zip
+          path: release/DirtMap-Setup.exe
           if-no-files-found: error
 
       - name: Publish tagged GitHub release
@@ -54,7 +50,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" \
-            release/DirtMap-Setup.zip \
-            release/dirt-map-live-loader.zip \
+            release/DirtMap-Setup.exe \
             --generate-notes \
             --title "Dirt Map $GITHUB_REF_NAME"

@@ -8,3 +8,8 @@ native/dirt_map_bridge/target
 release
 .cache
 native/*/target
+native/dirt_map_setup/payload.zip
+native/dirt_map_setup/payload-root
+native/dirt_map_setup/assets/*.ttf
+native/dirt_map_setup/assets/installer.ico
+native/dirt_map_setup/assets/installer-preview.png
