@@ -33,9 +33,9 @@ const MOD_ID: &[u8] = b"dirt_map_bridge\0";
 const ML_API_VERSION: c_int = 5;
 const ML_TICK: c_int = 1;
 const HOST_PORT: u16 = 8787;
-const TERRAIN_GRID: usize = 128;
-const TERRAIN_STEP: f32 = 8.0;
-const TERRAIN_SAMPLES_PER_TICK: usize = 128;
+const TERRAIN_GRID: usize = 256;
+const TERRAIN_STEP: f32 = 4.0;
+const TERRAIN_SAMPLES_PER_TICK: usize = 512;
 
 static STARTED: AtomicBool = AtomicBool::new(false);
 static LAST_TICK_MS: AtomicU64 = AtomicU64::new(0);
@@ -48,12 +48,10 @@ static TERRAIN_CHANGES_OUT: Mutex<Vec<TerrainChangeOut>> = Mutex::new(Vec::new()
 static JOBS_OUT: Mutex<Vec<JobOut>> = Mutex::new(Vec::new());
 static JOBS_SUPPORTED: AtomicBool = AtomicBool::new(false);
 static JOB_TICK: AtomicU64 = AtomicU64::new(0);
-static CODE_RANGES: OnceLock<Vec<(usize, usize)>> = OnceLock::new();
 static PREVIOUS_MOVEMENT: Mutex<Option<(usize, f64, f64, f64)>> = Mutex::new(None);
 static TERRAIN_SUCCESS_LOGGED: AtomicBool = AtomicBool::new(false);
 static TERRAIN_FAILURE_LOGGED: AtomicBool = AtomicBool::new(false);
 static JOBS_SUCCESS_LOGGED: AtomicBool = AtomicBool::new(false);
-static CARRIER_SCAN_LOGGED: AtomicBool = AtomicBool::new(false);
 
 unsafe extern "C" {
     fn dm_read_memory(address: *const c_void, output: *mut c_void, size: usize) -> c_int;
@@ -164,6 +162,19 @@ struct TerrainChangeOut {
     cut: f32,
     fill: f32,
     delta_height: f32,
+}
+
+#[derive(Clone, Copy)]
+struct DirectGround {
+    width: u32,
+    height: u32,
+    base_cells: usize,
+    edit_table: usize,
+    edit_keys: usize,
+    edit_values: usize,
+    edit_capacity: u32,
+    edit_size: u32,
+    floor_heights: usize,
 }
 
 #[derive(Clone)]
@@ -582,71 +593,6 @@ fn scan_terrain_functions(game_base: usize) -> Option<TerrainFns> {
     })
 }
 
-fn find_site_terrain_carrier(site: usize) -> Option<usize> {
-    // Dirt Town 0.2.0 staging5: the documented Loader machine-list offset.
-    const MACHINES_OFFSET: usize = 0x11820;
-    let pointer = guarded_read::<usize>(site + MACHINES_OFFSET).unwrap_or(0);
-    let second = guarded_read::<u64>(site + MACHINES_OFFSET + 8).unwrap_or(0);
-    let count = if second > 4096 && second as usize >= pointer && pointer != 0 {
-        (second as usize - pointer) / 8
-    } else {
-        second as usize
-    };
-    let first_scan = !CARRIER_SCAN_LOGGED.swap(true, Ordering::Relaxed);
-    if first_scan {
-        runtime_log(&format!(
-            "terrain carrier scan: list={pointer:#x}, second={second:#x}, count={count}"
-        ));
-    }
-    if pointer == 0 || count == 0 {
-        return None;
-    }
-    let guard = TERRAIN.lock().ok()?;
-    let functions = guard.as_ref()?.functions;
-    let ranges = CODE_RANGES.get()?;
-    for index in 0..count {
-        let Some(machine) = guarded_read::<usize>(pointer + index * 8) else {
-            continue;
-        };
-        if machine < 0x10000 {
-            continue;
-        }
-        let check = guarded_read::<usize>(machine + functions.height_check).unwrap_or(0);
-        let storage = guarded_read::<usize>(machine + functions.height_store).unwrap_or(0);
-        let call = guarded_read::<usize>(machine + functions.height_call).unwrap_or(0);
-        let valid = check != 0
-            && storage != 0
-            && ranges
-                .iter()
-                .any(|(base, size)| call >= *base && call < base + size);
-        if first_scan {
-            let name = API
-                .get()
-                .copied()
-                .map(|api| unsafe { &*(api as *const MlApi) })
-                .and_then(|api| api.machine_name)
-                .map(|machine_name| unsafe {
-                    let mut buffer = [0 as c_char; 96];
-                    if machine_name(machine, buffer.as_mut_ptr(), buffer.len() as c_int) > 0 {
-                        CStr::from_ptr(buffer.as_ptr())
-                            .to_string_lossy()
-                            .to_string()
-                    } else {
-                        "<unnamed>".to_string()
-                    }
-                })
-                .unwrap_or_else(|| "<no-name-api>".to_string());
-            runtime_log(&format!(
-                "terrain carrier candidate {index}: name={name:?}, machine={machine:#x}, check={check:#x}, storage={storage:#x}, call={call:#x}, valid={valid}"
-            ));
-        }
-        if valid {
-            return Some(machine);
-        }
-    }
-    None
-}
-
 unsafe fn ground_height(
     machine: usize,
     functions: &TerrainFns,
@@ -855,6 +801,144 @@ unsafe fn sample_jobs(site: usize) {
     }
 }
 
+fn direct_ground(site: usize) -> Option<DirectGround> {
+    // Dirt Town staging5 27700264, verified by the public core-optimizations work.
+    const WORLD_GROUND: usize = 0x1bb8;
+    const GROUND_WIDTH: usize = 0x09c;
+    const GROUND_HEIGHT: usize = 0x0a0;
+    const CELLS_BASE: usize = 0x008;
+    const BASE_CELLS: usize = 0x0e8;
+    const EDIT_MAP: usize = 0x130;
+    const FLOOR_OFFSET: usize = 0x14a38;
+
+    let ground = site.checked_add(WORLD_GROUND)?;
+    let width = guarded_read::<u32>(ground + GROUND_WIDTH)?;
+    let height = guarded_read::<u32>(ground + GROUND_HEIGHT)?;
+    if width == 0
+        || height == 0
+        || width > 4096
+        || height > 4096
+        || (width as u64).saturating_mul(height as u64) > 16_000_000
+    {
+        return None;
+    }
+    let base_cells = guarded_read::<usize>(ground + CELLS_BASE + BASE_CELLS)?;
+    if base_cells < 0x10000 {
+        return None;
+    }
+    let map = ground + CELLS_BASE + EDIT_MAP;
+    let edit_keys = guarded_read::<usize>(map).unwrap_or(0);
+    let edit_size = guarded_read::<u32>(map + 8).unwrap_or(0);
+    let edit_table = guarded_read::<usize>(map + 0x10).unwrap_or(0);
+    let edit_capacity = guarded_read::<u32>(map + 0x18).unwrap_or(0);
+    let edit_values = guarded_read::<usize>(map + 0x20).unwrap_or(0);
+    let floor_heights = guarded_read::<usize>(site + FLOOR_OFFSET)
+        .and_then(|header| guarded_read::<usize>(header + 0x130))
+        .unwrap_or(0);
+
+    Some(DirectGround {
+        width,
+        height,
+        base_cells,
+        edit_table,
+        edit_keys,
+        edit_values,
+        edit_capacity,
+        edit_size,
+        floor_heights,
+    })
+}
+
+fn edited_ground_cell(ground: &DirectGround, cell: u32) -> Option<[u8; 32]> {
+    if ground.edit_size == 0
+        || ground.edit_capacity == 0
+        || ground.edit_table < 0x10000
+        || ground.edit_keys < 0x10000
+        || ground.edit_values < 0x10000
+        || !ground.edit_capacity.is_power_of_two()
+    {
+        return None;
+    }
+    let mask = ground.edit_capacity - 1;
+    let hash = (cell as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    let mut index = ((hash ^ (hash >> 32)) as u32) & mask;
+    for _ in 0..ground.edit_capacity.min(1024) {
+        let entry = guarded_read::<u32>(ground.edit_table + index as usize * 4)?;
+        if entry == 0 {
+            return None;
+        }
+        let slot = entry.checked_sub(1)?;
+        let key = guarded_read::<u32>(ground.edit_keys + slot as usize * 4)?;
+        if key == cell {
+            return guarded_read::<[u8; 32]>(ground.edit_values + slot as usize * 32);
+        }
+        index = (index + 1) & mask;
+    }
+    None
+}
+
+fn ground_cell_sample(ground: &DirectGround, x: f32, z: f32) -> Option<(f32, &'static str)> {
+    let column = ((x.clamp(0.0, 1023.999) / 1024.0) * ground.width as f32) as u32;
+    let row = ((z.clamp(0.0, 1023.999) / 1024.0) * ground.height as f32) as u32;
+    let cell = row
+        .checked_mul(ground.width)?
+        .checked_add(column)?;
+    if cell >= ground.width.saturating_mul(ground.height) {
+        return None;
+    }
+    let record = edited_ground_cell(ground, cell)
+        .or_else(|| guarded_read::<[u8; 32]>(ground.base_cells + cell as usize * 32))?;
+    let base = f32::from_le_bytes(record[0..4].try_into().ok()?);
+    let materials = u32::from_le_bytes(record[12..16].try_into().ok()?);
+    let mut height = base;
+    let mut top_layer = None;
+    for layer in 0..4 {
+        let thickness =
+            f32::from_le_bytes(record[16 + layer * 4..20 + layer * 4].try_into().ok()?);
+        if !thickness.is_finite() || thickness < -0.001 || thickness > 20.0 {
+            return None;
+        }
+        if thickness > 0.0 {
+            height += thickness;
+            top_layer = Some(layer);
+        }
+    }
+    if !height.is_finite() || height.abs() > 10_000.0 {
+        return None;
+    }
+    if ground.floor_heights >= 0x10000 {
+        if let Some(floor) =
+            guarded_read::<f32>(ground.floor_heights + cell as usize * 4)
+        {
+            if floor.is_finite() && floor > height {
+                height = floor;
+            }
+        }
+    }
+    let material_id = top_layer
+        .map(|layer| ((materials >> (layer * 8)) & 0x1f) as usize)
+        .unwrap_or(usize::MAX);
+    let material = match material_id {
+        0 => "sand",
+        1 => "gravel",
+        2 => "clay",
+        3 => "asphalt",
+        4 => "ice",
+        5 => "snow",
+        6 => "rock",
+        7 => "concrete",
+        8 => "duff",
+        9 => "topsoil",
+        10 => "dirt",
+        11 => "quartz",
+        12 => "quartz_gravel",
+        13 => "rusty_ore",
+        14 => "blue_ore_2",
+        _ => "unknown",
+    };
+    Some((height, material))
+}
+
 fn sample_terrain(machine: usize, site: usize) {
     let Ok(mut guard) = TERRAIN.try_lock() else {
         return;
@@ -877,6 +961,7 @@ fn sample_terrain(machine: usize, site: usize) {
     let mut samples = Vec::with_capacity(TERRAIN_SAMPLES_PER_TICK);
     let mut changes = Vec::new();
     let mut produced_height = false;
+    let direct = direct_ground(site);
     for _ in 0..TERRAIN_SAMPLES_PER_TICK {
         let index = state.cursor;
         let column = index % TERRAIN_GRID;
@@ -886,24 +971,57 @@ fn sample_terrain(machine: usize, site: usize) {
         let game_x = map_x;
         let game_z = map_z;
 
-        if let Some(height) = unsafe {
-            ground_height(
-                machine,
-                &state.functions,
-                game_x + TERRAIN_STEP * 0.5,
-                game_z + TERRAIN_STEP * 0.5,
-            )
-        } {
-            produced_height = true;
-            let material = unsafe {
-                ground_material(
-                    machine,
-                    &state.functions,
-                    game_x as f64 + TERRAIN_STEP as f64 * 0.5,
-                    height - 0.2,
-                    game_z as f64 + TERRAIN_STEP as f64 * 0.5,
+        let reading = direct
+            .and_then(|ground| {
+                ground_cell_sample(
+                    &ground,
+                    game_x + TERRAIN_STEP * 0.5,
+                    game_z + TERRAIN_STEP * 0.5,
                 )
-            };
+            })
+            .or_else(|| {
+                unsafe {
+                    ground_height(
+                        machine,
+                        &state.functions,
+                        game_x + TERRAIN_STEP * 0.5,
+                        game_z + TERRAIN_STEP * 0.5,
+                    )
+                }
+                .map(|height| {
+                    let material = unsafe {
+                        ground_material(
+                            machine,
+                            &state.functions,
+                            game_x as f64 + TERRAIN_STEP as f64 * 0.5,
+                            height - 0.2,
+                            game_z as f64 + TERRAIN_STEP as f64 * 0.5,
+                        )
+                    };
+                    (height, match material.as_str() {
+                        "sand" => "sand",
+                        "gravel" => "gravel",
+                        "clay" => "clay",
+                        "asphalt" => "asphalt",
+                        "ice" => "ice",
+                        "snow" => "snow",
+                        "rock" => "rock",
+                        "concrete" => "concrete",
+                        "duff" => "duff",
+                        "topsoil" => "topsoil",
+                        "dirt" => "dirt",
+                        "quartz" => "quartz",
+                        "quartz_gravel" => "quartz_gravel",
+                        "rusty_ore" => "rusty_ore",
+                        "blue_ore_2" => "blue_ore_2",
+                        _ => "unknown",
+                    })
+                })
+            });
+
+        if let Some((height, material_static)) = reading {
+            produced_height = true;
+            let material = material_static.to_string();
             let id = format!("{column}:{row}");
             samples.push(TerrainSampleOut {
                 id: id.clone(),
@@ -1030,24 +1148,16 @@ unsafe extern "system" fn on_tick(site: usize) {
             sample_jobs(site);
         }
     }
-    let site_carrier = if JOBS_SUPPORTED.load(Ordering::Relaxed) {
-        find_site_terrain_carrier(site)
-    } else {
-        None
-    };
-    let terrain_machine = if site_carrier.is_some() {
-        site_carrier
+    if JOBS_SUPPORTED.load(Ordering::Relaxed) {
+        // The direct ground-cell layout is verified for this build and works
+        // even on foot or in stock machines that carry no query callable.
+        sample_terrain(controlled_object, site);
     } else if controlled_object != 0
         && machine
             .as_deref()
             .is_some_and(|name| !name.eq_ignore_ascii_case("walker"))
     {
-        Some(controlled_object)
-    } else {
-        None
-    };
-    if let Some(terrain_machine) = terrain_machine {
-        sample_terrain(terrain_machine, site);
+        sample_terrain(controlled_object, site);
     }
     if let Ok(mut latest) = LATEST.lock() {
         *latest = Some(PlayerSample {
@@ -1148,7 +1258,7 @@ fn sample_json(
         .collect::<Vec<_>>()
         .join(",");
     format!(
-        "{{\"session\":{{\"id\":\"dirt-town-{:x}\",\"mapName\":\"Dirt Town live map\",\"gameBuild\":0,\"modVersion\":\"0.7.0\"}},\"players\":[{{\"id\":\"local-player\",\"name\":\"You\",\"x\":{map_x},\"z\":{map_z},\"heading\":{:.1},\"isSelf\":true}}],\"jobs\":[{}],\"terrain\":{{\"originX\":0,\"originZ\":0,\"cellSize\":{:.0},\"width\":128,\"height\":128,\"revision\":{},\"samples\":[{}],\"changes\":[{}]}}{machine}}}",
+        "{{\"session\":{{\"id\":\"dirt-town-{:x}\",\"mapName\":\"Dirt Town live map\",\"gameBuild\":0,\"modVersion\":\"0.7.1\"}},\"players\":[{{\"id\":\"local-player\",\"name\":\"You\",\"x\":{map_x},\"z\":{map_z},\"heading\":{:.1},\"isSelf\":true}}],\"jobs\":[{}],\"terrain\":{{\"originX\":0,\"originZ\":0,\"cellSize\":{:.0},\"width\":256,\"height\":256,\"revision\":{},\"samples\":[{}],\"changes\":[{}]}}{machine}}}",
         sample.site,
         sample.heading,
         jobs,
@@ -1247,7 +1357,6 @@ fn initialise() {
         log(&root, "mission-area capture stood down on an unknown game build");
     }
     if let Some(functions) = scan_terrain_functions(api.game as usize) {
-        let _ = CODE_RANGES.set(executable_sections(api.game as usize));
         if let Ok(mut terrain) = TERRAIN.lock() {
             *terrain = Some(TerrainState {
                 functions,
