@@ -68,26 +68,29 @@ Add-Type -AssemblyName System.Drawing
 $bitmap = [System.Drawing.Bitmap]::new(256, 256)
 $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
 $graphics.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
-$graphics.Clear([System.Drawing.ColorTranslator]::FromHtml("#f2a93b"))
-$crossing = [System.Drawing.PointF[]]@(
-    [System.Drawing.PointF]::new(52, 174),
-    [System.Drawing.PointF]::new(98, 66),
-    [System.Drawing.PointF]::new(136, 66),
-    [System.Drawing.PointF]::new(165, 139),
-    [System.Drawing.PointF]::new(188, 105),
-    [System.Drawing.PointF]::new(224, 105),
-    [System.Drawing.PointF]::new(181, 190),
-    [System.Drawing.PointF]::new(150, 190),
-    [System.Drawing.PointF]::new(119, 116),
-    [System.Drawing.PointF]::new(93, 174)
+$graphics.Clear([System.Drawing.ColorTranslator]::FromHtml("#151c17"))
+$borderPen = [System.Drawing.Pen]::new([System.Drawing.ColorTranslator]::FromHtml("#3d4a3e"), 7)
+$graphics.DrawRectangle($borderPen, 7, 7, 242, 242)
+$contourPens = @(
+    [System.Drawing.Pen]::new([System.Drawing.Color]::FromArgb(62, 145, 173, 117), 5),
+    [System.Drawing.Pen]::new([System.Drawing.Color]::FromArgb(86, 145, 173, 117), 5),
+    [System.Drawing.Pen]::new([System.Drawing.Color]::FromArgb(72, 217, 155, 71), 5)
 )
-$graphics.FillPolygon([System.Drawing.Brushes]::Black, $crossing)
-$cut = [System.Drawing.PointF[]]@(
-    [System.Drawing.PointF]::new(203, 151),
-    [System.Drawing.PointF]::new(236, 151),
-    [System.Drawing.PointF]::new(220, 184)
-)
-$graphics.FillPolygon([System.Drawing.SolidBrush]::new([System.Drawing.ColorTranslator]::FromHtml("#171b17")), $cut)
+$graphics.DrawEllipse($contourPens[0], 132, -44, 178, 178)
+$graphics.DrawEllipse($contourPens[1], 153, -24, 135, 135)
+$graphics.DrawEllipse($contourPens[2], 180, 2, 88, 88)
+$wordFont = [System.Drawing.Font]::new("Arial", 52, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)
+$wordBrush = [System.Drawing.SolidBrush]::new([System.Drawing.ColorTranslator]::FromHtml("#ece9dc"))
+$wordFormat = [System.Drawing.StringFormat]::new()
+$wordFormat.Alignment = [System.Drawing.StringAlignment]::Center
+$wordFormat.LineAlignment = [System.Drawing.StringAlignment]::Center
+$wordRect = [System.Drawing.RectangleF]::new(16, 73, 224, 106)
+$graphics.DrawString("DirtMap", $wordFont, $wordBrush, $wordRect, $wordFormat)
+$accentPen = [System.Drawing.Pen]::new([System.Drawing.ColorTranslator]::FromHtml("#d99b47"), 10)
+$accentPen.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
+$accentPen.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
+$graphics.DrawLine($accentPen, 67, 187, 184, 187)
+$graphics.FillEllipse([System.Drawing.SolidBrush]::new([System.Drawing.ColorTranslator]::FromHtml("#d99b47")), 198, 181, 12, 12)
 $graphics.Dispose()
 $pngPath = Join-Path $assets "installer-preview.png"
 $bitmap.Save($pngPath, [System.Drawing.Imaging.ImageFormat]::Png)

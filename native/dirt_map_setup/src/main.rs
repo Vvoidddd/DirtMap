@@ -26,18 +26,18 @@ const FONT_DISPLAY: &[u8] = include_bytes!("../assets/BarlowCondensed-SemiBold.t
 const FONT_BODY: &[u8] = include_bytes!("../assets/IBMPlexSans.ttf");
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
-const INK: Color32 = Color32::from_rgb(20, 24, 20);
-const INK_DEEP: Color32 = Color32::from_rgb(14, 18, 14);
-const PANEL: Color32 = Color32::from_rgb(32, 37, 31);
-const PANEL_RAISED: Color32 = Color32::from_rgb(40, 46, 38);
-const LINE: Color32 = Color32::from_rgb(62, 71, 59);
-const TEXT: Color32 = Color32::from_rgb(240, 237, 223);
-const MUTED: Color32 = Color32::from_rgb(166, 173, 159);
-const FAINT: Color32 = Color32::from_rgb(112, 120, 108);
-const AMBER: Color32 = Color32::from_rgb(242, 169, 59);
-const AMBER_HOT: Color32 = Color32::from_rgb(255, 196, 90);
-const SAGE: Color32 = Color32::from_rgb(168, 197, 122);
-const DANGER: Color32 = Color32::from_rgb(226, 109, 79);
+const INK: Color32 = Color32::from_rgb(20, 26, 22);
+const INK_DEEP: Color32 = Color32::from_rgb(15, 20, 17);
+const PANEL: Color32 = Color32::from_rgb(26, 33, 27);
+const PANEL_RAISED: Color32 = Color32::from_rgb(35, 43, 36);
+const LINE: Color32 = Color32::from_rgb(55, 66, 58);
+const TEXT: Color32 = Color32::from_rgb(236, 233, 220);
+const MUTED: Color32 = Color32::from_rgb(163, 170, 159);
+const FAINT: Color32 = Color32::from_rgb(111, 120, 111);
+const AMBER: Color32 = Color32::from_rgb(217, 155, 71);
+const AMBER_HOT: Color32 = Color32::from_rgb(239, 185, 101);
+const SAGE: Color32 = Color32::from_rgb(145, 173, 117);
+const DANGER: Color32 = Color32::from_rgb(217, 111, 88);
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -196,19 +196,30 @@ impl SetupApp {
             .show(context, |ui| {
                 ui.horizontal_centered(|ui| {
                     let (mark_rect, _) = ui.allocate_exact_size(Vec2::splat(42.0), egui::Sense::hover());
-                    ui.painter().rect_filled(mark_rect, 4.0, AMBER);
+                    ui.painter().rect_filled(mark_rect, 8.0, PANEL_RAISED);
+                    ui.painter().rect_stroke(
+                        mark_rect,
+                        8.0,
+                        Stroke::new(1.0, Color32::from_rgb(69, 83, 72)),
+                        egui::StrokeKind::Inside,
+                    );
+                    ui.painter().circle_stroke(
+                        mark_rect.center() + Vec2::new(10.0, 8.0),
+                        14.0,
+                        Stroke::new(1.0, Color32::from_rgba_unmultiplied(145, 173, 117, 80)),
+                    );
                     ui.painter().text(
                         mark_rect.center(),
                         Align2::CENTER_CENTER,
-                        "DM",
-                        FontId::new(21.0, display_family()),
-                        INK,
+                        "D",
+                        FontId::new(28.0, display_family()),
+                        AMBER_HOT,
                     );
                     ui.add_space(11.0);
                     ui.vertical(|ui| {
                         ui.add_space(1.0);
-                        ui.label(display("DIRT MAP", 23.0, TEXT));
-                        ui.label(body("LAUNCHER  /  INSTALLER  /  UPDATER", 10.0, FAINT));
+                        ui.label(display("DirtMap", 25.0, TEXT));
+                        ui.label(body("Launcher / Live site map", 10.0, FAINT));
                     });
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         ui.label(body(format!("Windows  ·  v{APP_VERSION}"), 11.0, MUTED));

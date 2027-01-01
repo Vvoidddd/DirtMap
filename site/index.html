@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#111612" />
+    <meta
+      name="description"
+      content="DirtMap is a zoomable live site map for Dirt Town: crew positions, mission areas, grading corners, and ground changes in a local browser map."
+    />
+    <title>DirtMap — a clearer live map for Dirt Town</title>
+    <link rel="icon" href="assets/dirtmap.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="#top" aria-label="DirtMap home">
+        <img src="assets/dirtmap.svg" alt="" />
+        <span>
+          <strong>DirtMap</strong>
+          <small>Live site map for Dirt Town</small>
+        </span>
+      </a>
+      <nav aria-label="Primary">
+        <a href="#map">The map</a>
+        <a href="#install">Install</a>
+        <a href="#project">Project</a>
+        <a href="https://github.com/Vvoidddd/DirtTownMod">GitHub</a>
+      </nav>
+    </header>
+
+    <main id="top">
+      <section class="hero">
+        <div class="hero-copy">
+          <p class="intro-line">A local browser map for Dirt Town crews</p>
+          <h1>See the whole site.<br />Zoom into the next placement.</h1>
+          <p class="hero-text">
+            DirtMap follows the crew, controlled machine, mission areas, and
+            changing ground while Dirt Town is running. It opens with the game,
+            stays on your machine, and gives the work enough room to read.
+          </p>
+          <div class="hero-actions">
+            <a
+              class="download-button"
+              href="https://github.com/Vvoidddd/DirtTownMod/releases/latest/download/DirtMap-Setup.exe"
+            >
+              Download for Windows
+              <span>One installer · Free</span>
+            </a>
+            <a class="source-link" href="https://github.com/Vvoidddd/DirtTownMod">
+              View the source
+            </a>
+          </div>
+          <p class="fine-line">
+            Windows 10/11 · Dirt Town Mod Loader installed for you · No workshop upload
+          </p>
+        </div>
+
+        <aside class="field-note" aria-label="What DirtMap is">
+          <span class="note-pin"></span>
+          <h2>Made for the part before the soil moves.</h2>
+          <p>
+            Find a mission rectangle, fit it to the window, zoom into its
+            corners, and place the grading stick where it belongs. Then watch
+            the surface and cut/fill cells change while the machine works.
+          </p>
+          <dl>
+            <div><dt>Runs</dt><dd>127.0.0.1 only</dd></div>
+            <div><dt>Opens</dt><dd>With Dirt Town</dd></div>
+            <div><dt>Updates</dt><dd>At game startup</dd></div>
+          </dl>
+        </aside>
+      </section>
+
+      <section class="product-frame" aria-label="DirtMap interface preview">
+        <div class="frame-bar">
+          <span></span><span></span><span></span>
+          <p>DirtMap local site</p>
+        </div>
+        <img
+          src="assets/map-preview.png"
+          alt="DirtMap showing terrain, player position, mission areas, and planning tools"
+          width="1600"
+          height="1000"
+        />
+      </section>
+
+      <section class="map-story" id="map">
+        <div class="section-copy">
+          <p class="intro-line">Inside the local map</p>
+          <h2>A site view that fits the job.</h2>
+          <p>
+            The browser map is built around the work you do between loading a
+            site and finishing a cut. Use the mouse wheel to zoom, drag to pan,
+            and Fit on a mission to jump straight to its work area.
+          </p>
+        </div>
+
+        <ol class="feature-list">
+          <li>
+            <span>01</span>
+            <div>
+              <h3>Crew and machine position</h3>
+              <p>
+                Your marker and controlled machine update live. Direction comes
+                from movement, with distance and bearing available from your
+                position.
+              </p>
+            </div>
+          </li>
+          <li>
+            <span>02</span>
+            <div>
+              <h3>Mission corners without guessing</h3>
+              <p>
+                Mission areas keep their game position, rotation, progress, and
+                completion state. Toggle them off when you only want the ground.
+              </p>
+            </div>
+          </li>
+          <li>
+            <span>03</span>
+            <div>
+              <h3>Ground that changes while you work</h3>
+              <p>
+                Terrain arrives as an elevation and material grid. Later passes
+                are compared with the session baseline so cut and fill appear
+                on the map.
+              </p>
+            </div>
+          </li>
+          <li>
+            <span>04</span>
+            <div>
+              <h3>Pins, distances, and exported plans</h3>
+              <p>
+                Mark stockpiles, routes, hazards, and notes. Measure a line,
+                add a site-plan image, then export the project as JSON.
+              </p>
+            </div>
+          </li>
+        </ol>
+      </section>
+
+      <section class="install-section" id="install">
+        <div>
+          <p class="intro-line">Install</p>
+          <h2>One file. Start Dirt Town like normal.</h2>
+        </div>
+        <div class="install-copy">
+          <ol>
+            <li>Download and run <strong>DirtMap-Setup.exe</strong>.</li>
+            <li>Let the launcher find Dirt Town through Steam.</li>
+            <li>Install, then open Dirt Town normally.</li>
+          </ol>
+          <p>
+            The launcher installs the Mod Loader, bridge, browser app, and local
+            host. It keeps an uninstaller and backs up an existing
+            <code>version.dll</code>. Future map releases update in the
+            background and activate on the next game start.
+          </p>
+          <a
+            class="download-button compact"
+            href="https://github.com/Vvoidddd/DirtTownMod/releases/latest/download/DirtMap-Setup.exe"
+          >
+            Download DirtMap Launcher
+          </a>
+        </div>
+      </section>
+
+      <section class="project-section" id="project">
+        <div>
+          <p class="intro-line">Project</p>
+          <h2>Built by Vvoidddd.</h2>
+          <p>
+            DirtMap began with a simple want: a better Dirt Town map that could
+            be zoomed, panned, and read while planning a site. The launcher,
+            updater, local browser app, native bridge, and documentation are
+            maintained as one community project.
+          </p>
+          <a href="https://github.com/Vvoidddd">GitHub profile</a>
+        </div>
+        <div class="credits">
+          <h3>Foundations</h3>
+          <p><strong>Dirt Town Mod Loader</strong> by veilednet</p>
+          <p><strong>Dirt Town</strong> by Skyturns</p>
+          <p><strong>Type</strong> Barlow Condensed and IBM Plex Sans</p>
+          <p><strong>Tools</strong> Rust, egui, Node.js, React, Vite</p>
+          <p class="credit-note">
+            Independent community project. Not affiliated with Skyturns.
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <a class="brand small" href="#top">
+        <img src="assets/dirtmap.svg" alt="" />
+        <span><strong>DirtMap</strong></span>
+      </a>
+      <p>A clearer map for the crew, the corners, and the ground in between.</p>
+      <a href="https://github.com/Vvoidddd/DirtTownMod">Source and releases</a>
+    </footer>
+  </body>
+</html>

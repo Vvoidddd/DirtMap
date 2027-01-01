@@ -1,24 +1,24 @@
 :root {
   font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
-  color: #f0eddf;
-  background: #171b17;
+  color: #ece9dc;
+  background: #111612;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
-  --ink: #171b17;
-  --ink-deep: #111511;
-  --panel: #20251f;
-  --panel-raised: #282e26;
-  --panel-hover: #30372d;
-  --line: #3a4237;
+  --ink: #141a16;
+  --ink-deep: #0f1411;
+  --panel: #1a211b;
+  --panel-raised: #222a23;
+  --panel-hover: #2a342b;
+  --line: #354037;
   --line-soft: rgba(235, 232, 214, 0.09);
-  --text: #f0eddf;
-  --muted: #a7ad9f;
-  --faint: #777e72;
-  --amber: #f2a93b;
-  --amber-hot: #ffc45a;
-  --danger: #e26d4f;
-  --sage: #a8c57a;
-  --paper: #f5f1e3;
+  --text: #ece9dc;
+  --muted: #a3aa9f;
+  --faint: #737c72;
+  --amber: #d99b47;
+  --amber-hot: #efb965;
+  --danger: #d96f58;
+  --sage: #91ad75;
+  --paper: #eee9da;
 }
 
 * {
@@ -96,11 +96,18 @@ button:disabled {
   min-height: 64px;
   padding: 0 18px;
   gap: 18px;
-  background:
-    linear-gradient(90deg, rgba(242, 169, 59, 0.04), transparent 28%),
-    #141814;
-  border-bottom: 1px solid #343b32;
-  box-shadow: 0 8px 30px rgba(5, 8, 5, 0.26);
+  background-color: #111713;
+  background-image: radial-gradient(
+    ellipse at 18% -80%,
+    transparent 54%,
+    rgba(145, 173, 117, 0.09) 55%,
+    transparent 56%,
+    transparent 69%,
+    rgba(217, 155, 71, 0.07) 70%,
+    transparent 71%
+  );
+  border-bottom: 1px solid #2d372f;
+  box-shadow: 0 8px 28px rgba(5, 8, 5, 0.22);
 }
 
 .brand {
@@ -111,17 +118,41 @@ button:disabled {
 }
 
 .brand-mark {
+  position: relative;
   display: grid;
   place-items: center;
   width: 39px;
   height: 39px;
-  color: #1a1d18;
-  background: var(--amber);
-  clip-path: polygon(0 0, 100% 0, 100% 72%, 76% 100%, 0 100%, 12% 66%);
+  overflow: hidden;
+  color: var(--amber-hot);
+  background: #1a211b;
+  border: 1px solid #465348;
+  border-radius: 11px 11px 11px 3px;
   font-family: "Barlow Condensed", sans-serif;
-  font-size: 18px;
-  font-weight: 800;
-  letter-spacing: -0.03em;
+  font-size: 27px;
+  font-weight: 700;
+  letter-spacing: -0.06em;
+  box-shadow: inset 0 0 0 3px rgba(15, 20, 17, 0.45);
+}
+
+.brand-mark::before,
+.brand-mark::after {
+  position: absolute;
+  right: -11px;
+  bottom: -12px;
+  width: 35px;
+  height: 35px;
+  border: 1px solid rgba(145, 173, 117, 0.35);
+  border-radius: 50%;
+  content: "";
+}
+
+.brand-mark::after {
+  right: -5px;
+  bottom: -6px;
+  width: 23px;
+  height: 23px;
+  border-color: rgba(217, 155, 71, 0.45);
 }
 
 .brand-copy {
@@ -134,8 +165,7 @@ button:disabled {
   font-family: "Barlow Condensed", sans-serif;
   font-size: 22px;
   font-weight: 720;
-  letter-spacing: 0.01em;
-  text-transform: uppercase;
+  letter-spacing: -0.015em;
 }
 
 .brand-copy small {
@@ -143,8 +173,7 @@ button:disabled {
   color: var(--faint);
   font-size: 10px;
   font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  letter-spacing: 0.025em;
 }
 
 .site-name-field {

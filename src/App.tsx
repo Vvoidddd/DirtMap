@@ -486,13 +486,13 @@ export default function App() {
   return (
     <div className="app-shell">
       <header className="topbar">
-        <div className="brand" aria-label="Dirt Map">
+        <div className="brand" aria-label="DirtMap">
           <span className="brand-mark" aria-hidden="true">
-            DM
+            D
           </span>
           <span className="brand-copy">
-            <strong>Dirt Map</strong>
-            <small>Crew site planner</small>
+            <strong>DirtMap</strong>
+            <small>Live site map</small>
           </span>
         </div>
 

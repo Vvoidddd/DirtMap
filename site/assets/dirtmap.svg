@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <rect width="128" height="128" rx="24" fill="#151c17"/>
+  <rect x="5" y="5" width="118" height="118" rx="20" fill="none" stroke="#3d4a3e" stroke-width="3"/>
+  <path d="M-8 104c34-9 49-29 56-45 8-18 23-31 51-36M-2 119c42-9 61-31 69-49 8-19 22-29 50-34M27 136c28-12 44-30 52-49 7-17 21-28 44-33" fill="none" stroke="#91ad75" stroke-opacity=".28" stroke-width="3"/>
+  <text x="64" y="76" text-anchor="middle" textLength="86" lengthAdjust="spacingAndGlyphs" fill="#eeeada" font-family="Arial Narrow,Arial,sans-serif" font-size="34" font-weight="800">DirtMap</text>
+  <path d="M37 89h54" stroke="#d99b47" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="101" cy="89" r="5" fill="#d99b47"/>
+</svg>

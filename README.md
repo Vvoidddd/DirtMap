@@ -1,39 +1,39 @@
-# Dirt Map
+# DirtMap
 
-Dirt Map is a local browser map for Dirt Town crews. It can show player and
-machine positions, grading-stick offsets, changed terrain cells, cut/fill
-volumes, and planning pins. The browser opens automatically from the bundled
-loader mod, waits while Dirt Town is on the title screen, switches to the map
-when a site starts, and returns to the waiting screen when the site unloads.
+[DirtMap website](https://vvoidddd.github.io/DirtTownMod/) ·
+[Latest installer](https://github.com/Vvoidddd/DirtTownMod/releases/latest/download/DirtMap-Setup.exe) ·
+[All releases](https://github.com/Vvoidddd/DirtTownMod/releases)
 
-## GitHub release
+![DirtMap showing the crew, mission areas, terrain, and planning tools](site/assets/map-preview.png)
 
-This project is distributed from GitHub, not Steam Workshop. The main download
-is one file: `DirtMap-Setup.exe`. Double-click it; there is no ZIP to extract
-and no PowerShell command for players to run. Its custom Windows UI:
+DirtMap is a zoomable local browser map for Dirt Town. It follows the player,
+controlled machine, mission areas, and changing ground while the game is
+running. Crews can fit a mission rectangle, zoom into its corners, place
+grading-stick pins, measure routes, and watch cut/fill changes without leaving
+the site.
 
-- finds Dirt Town in the Steam library folders;
-- verifies and installs Dirt Town Mod Loader 4.1.9 beside `dirttown.exe`;
-- copies the self-contained Dirt Map mod into the game's `mods` folder;
-- copies an updater/remover into the game and records the previous
-  `version.dll`, if any;
+The Windows launcher is also the installer and updater. Starting Dirt Town
+opens the local map automatically. DirtMap runs on your machine at
+`127.0.0.1`, needs no account, and does not upload game data.
+
+## Install
+
+1. Download `DirtMap-Setup.exe`.
+2. Run the launcher and approve Windows administrator permission.
+3. Let it find Dirt Town through Steam and choose **Install DirtMap**.
+4. Start Dirt Town normally.
+
+There is no ZIP to extract and no command to run. The launcher:
+
+- installs verified Dirt Town Mod Loader 4.1.9 beside `dirttown.exe`;
+- installs the bridge, browser map, local host, and portable runtime;
+- keeps an updater/remover under `DirtMapInstall`;
+- backs up an existing `version.dll` before replacing it;
 - refuses to change files while Dirt Town is running.
 
-The player launches Dirt Town normally. They never start a server script or
-open a development URL. The loader starts the bridge, and only then does the
-bridge start its hidden local host and open the map page in the default
-browser.
-
-The installer embeds the complete payload as compressed executable resources:
-
-- a 64-bit bridge DLL;
-- the browser application;
-- the local HTTP/SSE host;
-- a portable Node runtime.
-
-The GitHub workflow downloads loader v4.1.9, verifies its published SHA-256,
-stages the bridge and web application, then compiles all of it into the
-installer executable.
+Future map releases update in user space at game startup and become active on
+the next launch. The launcher also includes the project story and credits under
+**About DirtMap**.
 
 On launch the bridge:
 
