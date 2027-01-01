@@ -1,6 +1,6 @@
 [package]
 name = "dirt-map-setup"
-version = "0.5.5"
+version = "0.5.6"
 edition = "2021"
 description = "Single-file installer for Dirt Map"
 build = "build.rs"

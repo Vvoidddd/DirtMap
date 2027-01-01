@@ -79,7 +79,7 @@ dependencies = [
 
 [[package]]
 name = "dirt-map-bootstrap"
-version = "0.5.5"
+version = "0.5.6"
 dependencies = [
  "serde_json",
  "ureq",

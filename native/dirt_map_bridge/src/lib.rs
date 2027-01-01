@@ -49,6 +49,7 @@ static JOBS_OUT: Mutex<Vec<JobOut>> = Mutex::new(Vec::new());
 static JOBS_SUPPORTED: AtomicBool = AtomicBool::new(false);
 static JOB_TICK: AtomicU64 = AtomicU64::new(0);
 static CODE_RANGES: OnceLock<Vec<(usize, usize)>> = OnceLock::new();
+static PREVIOUS_MOVEMENT: Mutex<Option<(usize, f64, f64, f64)>> = Mutex::new(None);
 static TERRAIN_SUCCESS_LOGGED: AtomicBool = AtomicBool::new(false);
 static TERRAIN_FAILURE_LOGGED: AtomicBool = AtomicBool::new(false);
 static JOBS_SUCCESS_LOGGED: AtomicBool = AtomicBool::new(false);
@@ -121,6 +122,7 @@ struct MlApi {
 struct PlayerSample {
     x: f64,
     z: f64,
+    heading: f64,
     machine: Option<String>,
     site: usize,
 }
@@ -1002,6 +1004,26 @@ unsafe extern "system" fn on_tick(site: usize) {
     }
 
     LAST_TICK_MS.store(elapsed_ms(), Ordering::Relaxed);
+    let mut heading = 0.0;
+    if let Ok(mut previous) = PREVIOUS_MOVEMENT.lock() {
+        if let Some((previous_site, previous_x, previous_z, previous_heading)) = *previous {
+            if previous_site == site {
+                let delta_x = position[0] - previous_x;
+                let delta_z = position[2] - previous_z;
+                let movement_squared = delta_x * delta_x + delta_z * delta_z;
+                heading = if movement_squared >= 0.0025 {
+                    // Map-space arrow heading: zero is north/up and angles turn clockwise.
+                    delta_x
+                        .atan2(-delta_z)
+                        .to_degrees()
+                        .rem_euclid(360.0)
+                } else {
+                    previous_heading
+                };
+            }
+        }
+        *previous = Some((site, position[0], position[2], heading));
+    }
     if JOBS_SUPPORTED.load(Ordering::Relaxed) {
         let tick = JOB_TICK.fetch_add(1, Ordering::Relaxed) + 1;
         if tick % 30 == 0 {
@@ -1031,6 +1053,7 @@ unsafe extern "system" fn on_tick(site: usize) {
         *latest = Some(PlayerSample {
             x: position[0],
             z: position[2],
+            heading,
             machine,
             site,
         });
@@ -1072,8 +1095,9 @@ fn sample_json(
         .as_ref()
         .map(|name| {
             format!(
-                ",\"machines\":[{{\"id\":\"controlled\",\"name\":\"{}\",\"kind\":\"machine\",\"x\":{map_x},\"z\":{map_z},\"heading\":0,\"speed\":0}}]",
-                name.replace('"', "")
+                ",\"machines\":[{{\"id\":\"controlled\",\"name\":\"{}\",\"kind\":\"machine\",\"x\":{map_x},\"z\":{map_z},\"heading\":{:.1},\"speed\":0}}]",
+                name.replace('"', ""),
+                sample.heading
             )
         })
         .unwrap_or_default();
@@ -1124,8 +1148,9 @@ fn sample_json(
         .collect::<Vec<_>>()
         .join(",");
     format!(
-        "{{\"session\":{{\"id\":\"dirt-town-{:x}\",\"mapName\":\"Dirt Town live map\",\"gameBuild\":0,\"modVersion\":\"0.5.5\"}},\"players\":[{{\"id\":\"local-player\",\"name\":\"You\",\"x\":{map_x},\"z\":{map_z},\"heading\":0,\"isSelf\":true}}],\"jobs\":[{}],\"terrain\":{{\"originX\":0,\"originZ\":0,\"cellSize\":{:.0},\"width\":128,\"height\":128,\"revision\":{},\"samples\":[{}],\"changes\":[{}]}}{machine}}}",
+        "{{\"session\":{{\"id\":\"dirt-town-{:x}\",\"mapName\":\"Dirt Town live map\",\"gameBuild\":0,\"modVersion\":\"0.5.6\"}},\"players\":[{{\"id\":\"local-player\",\"name\":\"You\",\"x\":{map_x},\"z\":{map_z},\"heading\":{:.1},\"isSelf\":true}}],\"jobs\":[{}],\"terrain\":{{\"originX\":0,\"originZ\":0,\"cellSize\":{:.0},\"width\":128,\"height\":128,\"revision\":{},\"samples\":[{}],\"changes\":[{}]}}{machine}}}",
         sample.site,
+        sample.heading,
         jobs,
         TERRAIN_STEP,
         terrain_revision,
