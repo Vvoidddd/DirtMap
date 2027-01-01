@@ -16,11 +16,11 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "Dirt Map contributors"
             VALUE "FileDescription", "Dirt Map launcher and installer"
-            VALUE "FileVersion", "0.7.1.0"
+            VALUE "FileVersion", "0.8.0.0"
             VALUE "InternalName", "DirtMap-Launcher"
             VALUE "OriginalFilename", "DirtMap-Launcher.exe"
             VALUE "ProductName", "Dirt Map"
-            VALUE "ProductVersion", "0.7.1"
+            VALUE "ProductVersion", "0.8.0"
         END
     END
     BLOCK "VarFileInfo"

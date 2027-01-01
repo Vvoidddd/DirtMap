@@ -24,6 +24,7 @@ import {
   formatDistance,
   MAX_ZOOM,
   pointerToCanvasPoint,
+  rotatedHalfExtents,
   scaleBar,
   screenToWorld,
   snapPoint,
@@ -84,6 +85,7 @@ const PIN_COLORS = Object.fromEntries(
 
 const TERRAIN_COLORS: Record<string, string> = {
   asphalt: "#535856",
+  blue_ore_2: "#607e92",
   clay: "#b76e56",
   concrete: "#c4c2b8",
   dirt: "#b58c62",
@@ -91,10 +93,13 @@ const TERRAIN_COLORS: Record<string, string> = {
   gravel: "#a5a69b",
   grass: "#9cbc68",
   ice: "#a8d2dc",
+  moraine: "#9a8a6b",
   quartz: "#d9d4bf",
   quartz_gravel: "#cbc4b0",
   rock: "#817f7b",
+  roadmix: "#77756c",
   rusty_ore: "#a26e59",
+  rusty_ore_2: "#9c725e",
   sand: "#d9c28d",
   snow: "#edf1eb",
   stone: "#767873",
@@ -158,9 +163,16 @@ function buildTerrainRaster(samples: TerrainSample[]) {
     heights[index] = sample.height;
     materials[index] = sample.material.toLowerCase();
   });
-  const finiteHeights = Array.from(heights).filter(Number.isFinite);
-  const minimumHeight = Math.min(...finiteHeights);
-  const maximumHeight = Math.max(...finiteHeights);
+  let minimumHeight = Number.POSITIVE_INFINITY;
+  let maximumHeight = Number.NEGATIVE_INFINITY;
+  for (const height of heights) {
+    if (!Number.isFinite(height)) continue;
+    minimumHeight = Math.min(minimumHeight, height);
+    maximumHeight = Math.max(maximumHeight, height);
+  }
+  if (!Number.isFinite(minimumHeight) || !Number.isFinite(maximumHeight)) {
+    return null;
+  }
   const heightRange = Math.max(1, maximumHeight - minimumHeight);
 
   const canvas = document.createElement("canvas");
@@ -604,8 +616,9 @@ function drawJobArea(
   zoom: number,
   selected: boolean,
 ) {
-  const width = Math.max(8, job.width * zoom);
-  const length = Math.max(8, job.length * zoom);
+  const width = job.width * zoom;
+  const length = job.length * zoom;
+  const extents = rotatedHalfExtents(job, zoom);
   const color = job.done ? "#8fb56d" : "#f2a93b";
   context.save();
   context.translate(screen.x, screen.y);
@@ -624,14 +637,27 @@ function drawJobArea(
   context.lineWidth = selected ? 2.5 : 1.5;
   context.stroke();
   context.setLineDash([]);
+  if (selected) {
+    context.fillStyle = color;
+    for (const [x, y] of [
+      [-width / 2, -length / 2],
+      [width / 2, -length / 2],
+      [width / 2, length / 2],
+      [-width / 2, length / 2],
+    ]) {
+      context.beginPath();
+      context.arc(x, y, 3.5, 0, Math.PI * 2);
+      context.fill();
+    }
+  }
   context.restore();
 
   const label = `${job.sheet}. ${job.name}`;
   context.save();
   context.font = `700 ${selected ? 12 : 11}px "IBM Plex Sans", sans-serif`;
   const labelWidth = Math.min(240, context.measureText(label).width + 28);
-  const labelX = screen.x - width / 2;
-  const labelY = screen.y - Math.max(length, 14) / 2 - 27;
+  const labelX = screen.x - labelWidth / 2;
+  const labelY = screen.y - Math.max(extents.y, 4) - 27;
   context.fillStyle = selected ? "#f7f3e5" : "rgba(22, 27, 22, 0.9)";
   roundedRect(context, labelX, labelY, labelWidth, 23, 3);
   context.fill();

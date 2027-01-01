@@ -1,7 +1,7 @@
-import type { Camera, Point, ScreenPoint, Viewport } from "../types";
+import type { Camera, Point, ScreenPoint, SiteJob, Viewport } from "../types";
 
 export const MIN_SITE_SIZE = 40;
-export const MAX_SITE_SIZE = 1024;
+export const MAX_SITE_SIZE = 4096;
 export const MIN_ZOOM = 0.2;
 export const MAX_ZOOM = 24;
 
@@ -127,6 +127,23 @@ export function scaleBar(camera: Camera, maxPixels = 130) {
   const meters = niceFactor * power;
 
   return { meters, pixels: meters * camera.zoom };
+}
+
+export function rotatedHalfExtents(
+  job: Pick<SiteJob, "width" | "length" | "yaw">,
+  zoom: number,
+) {
+  const angle = (job.yaw * Math.PI) / 180;
+  const rawCosine = Math.abs(Math.cos(angle));
+  const rawSine = Math.abs(Math.sin(angle));
+  const cosine = rawCosine < 1e-12 ? 0 : rawCosine;
+  const sine = rawSine < 1e-12 ? 0 : rawSine;
+  const halfWidth = job.width * 0.5;
+  const halfLength = job.length * 0.5;
+  return {
+    x: (halfWidth * cosine + halfLength * sine) * zoom,
+    y: (halfWidth * sine + halfLength * cosine) * zoom,
+  };
 }
 
 export function pointerToCanvasPoint(

@@ -60,27 +60,32 @@ administrator prompt and never attempts to replace a DLL Windows has already
 loaded.
 
 The bridge uses Plugin SDK API v5 and does not patch game code. It remains
-inactive when the loader API is absent. The terrain sampler verifies the
-public loader's executable signatures before using the game's ground-query
-functions and stands down on an unknown build.
+inactive when the loader API is absent. On the supported Dirt Town build it
+reads the loaded site's terrain cells directly, including pending edits and the
+game's real grid dimensions, cell size, and origin.
 
 ### Native capture status
 
 Player position and the currently controlled machine are implemented through
-the supported SDK. The bridge also samples the game's own ground-height and
-material queries into a 128 by 128 surface grid and streams it to the browser.
-The browser colors each material, adds hill shading and contour bands, and
-compares later samples with the session baseline to mark cut and fill cells.
+the supported SDK. The bridge samples the loaded site's terrain cells into a
+256 by 256 surface grid and streams it to the browser. The browser uses Dirt
+Town's material IDs, adds hill shading and contour bands, and compares later
+samples with the session baseline to mark cut and fill cells.
 
-The terrain sampler activates while the player is controlling a machine that
-carries the game's ground queries. It stands down with a log message if the
-executable signatures do not match rather than calling an unknown address.
+The sampler uses the site's actual grid dimensions and cell size, so it is not
+limited to the stock 1024 metre layout. It accepts the stock 4096 by 4096
+terrain grid and samples smaller or larger modded grids across their real
+extent. It reads base cells plus pending edit overrides, so moved dirt is
+visible as soon as the next sampling pass reaches that cell. Uploads are split
+into bounded chunks so slower frames do not cause the host to reject a large
+terrain update.
 
 Mission areas are read from the game's job-task and state records for Dirt
-Town `d92831bb5c11`. The map shows each rotated area, completion/progress,
-material and sheet number. Mission areas have a visibility toggle and a Fit
-button that centers and zooms the rectangle so its corners can be inspected for
-grading-stick placement.
+Town `d92831bb5c11`. The map draws each area at its exact width and length and
+keeps labels attached to the rotated footprint. Selecting an area marks the
+four exact corners for closer grading-stick placement. Mission areas have a
+visibility toggle and a Fit button that centers and zooms the rectangle so its
+corners can be inspected.
 
 Capturing every machine, every grading-stick record, and the full material
 ledger still needs additional supported loader hooks. Those fields remain

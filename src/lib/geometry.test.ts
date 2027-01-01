@@ -4,6 +4,7 @@ import {
   distance,
   fitCamera,
   formatDistance,
+  rotatedHalfExtents,
   snapPoint,
   worldToScreen,
   zoomAround,
@@ -70,5 +71,14 @@ describe("site geometry", () => {
     expect(formatDistance(5.24)).toBe("5.2 m");
     expect(formatDistance(52.4)).toBe("52 m");
     expect(formatDistance(1240)).toBe("1.24 km");
+  });
+
+  it("keeps mission labels attached to the rotated mission footprint", () => {
+    expect(
+      rotatedHalfExtents({ width: 8, length: 60, yaw: 90 }, 1),
+    ).toEqual({ x: 30, y: 4 });
+    expect(
+      rotatedHalfExtents({ width: 8, length: 60, yaw: 0 }, 2),
+    ).toEqual({ x: 8, y: 60 });
   });
 });

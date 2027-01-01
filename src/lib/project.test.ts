@@ -42,7 +42,7 @@ describe("saved projects", () => {
     });
 
     expect(parsed.site.name).toBe("Big site");
-    expect(parsed.site.width).toBe(1024);
+    expect(parsed.site.width).toBe(4096);
     expect(parsed.site.height).toBe(40);
     expect(parsed.site.gridSize).toBe(1);
     expect(parsed.site.backgroundDataUrl).toBeUndefined();
