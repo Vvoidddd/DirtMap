@@ -11,7 +11,7 @@ sender. Coordinates are site meters.
     "id": "map-session-id",
     "mapName": "North quarry",
     "gameBuild": 27535554,
-    "modVersion": "0.5.1"
+    "modVersion": "0.5.2"
   },
   "players": [
     {

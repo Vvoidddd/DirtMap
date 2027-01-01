@@ -974,14 +974,14 @@ unsafe extern "system" fn on_tick(site: usize) {
             sample_jobs(site);
         }
     }
-    let terrain_machine = if JOBS_SUPPORTED.load(Ordering::Relaxed) {
-        find_site_terrain_carrier(site)
-    } else if controlled_object != 0
+    let terrain_machine = if controlled_object != 0
         && machine
             .as_deref()
             .is_some_and(|name| !name.eq_ignore_ascii_case("walker"))
     {
         Some(controlled_object)
+    } else if JOBS_SUPPORTED.load(Ordering::Relaxed) {
+        find_site_terrain_carrier(site)
     } else {
         None
     };
@@ -1086,7 +1086,7 @@ fn sample_json(
         .collect::<Vec<_>>()
         .join(",");
     format!(
-        "{{\"session\":{{\"id\":\"dirt-town-{:x}\",\"mapName\":\"Dirt Town live map\",\"gameBuild\":0,\"modVersion\":\"0.5.1\"}},\"players\":[{{\"id\":\"local-player\",\"name\":\"You\",\"x\":{map_x},\"z\":{map_z},\"heading\":0,\"isSelf\":true}}],\"jobs\":[{}],\"terrain\":{{\"originX\":0,\"originZ\":0,\"cellSize\":{:.0},\"width\":128,\"height\":128,\"revision\":{},\"samples\":[{}],\"changes\":[{}]}}{machine}}}",
+        "{{\"session\":{{\"id\":\"dirt-town-{:x}\",\"mapName\":\"Dirt Town live map\",\"gameBuild\":0,\"modVersion\":\"0.5.2\"}},\"players\":[{{\"id\":\"local-player\",\"name\":\"You\",\"x\":{map_x},\"z\":{map_z},\"heading\":0,\"isSelf\":true}}],\"jobs\":[{}],\"terrain\":{{\"originX\":0,\"originZ\":0,\"cellSize\":{:.0},\"width\":128,\"height\":128,\"revision\":{},\"samples\":[{}],\"changes\":[{}]}}{machine}}}",
         sample.site,
         jobs,
         TERRAIN_STEP,
